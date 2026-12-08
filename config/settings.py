@@ -2,6 +2,10 @@ from pathlib import Path
 import os
 import dj_database_url
 
+# Vercel은 PUBLIC_* 이름을 비밀값으로 못 쓰므로 DATA_API_KEY로 받아 옮겨 둔다
+if os.getenv('DATA_API_KEY') and not os.getenv('PUBLIC_DATA_API_KEY'):
+    os.environ['PUBLIC_DATA_API_KEY'] = os.environ['DATA_API_KEY']
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # ── 보안 ──────────────────────────────────────────────────
@@ -61,7 +65,7 @@ TEMPLATES = [
 DATABASES = {
     'default': dj_database_url.config(
         default=f'sqlite:///{BASE_DIR}/db.sqlite3',
-        conn_max_age=600,
+        conn_max_age=int(os.getenv('DB_CONN_MAX_AGE', '600')),
     )
 }
 
@@ -82,6 +86,10 @@ USE_TZ        = True
 # ── 정적 파일 ──────────────────────────────────────────────
 STATIC_URL   = '/static/'
 STATIC_ROOT  = os.path.join(BASE_DIR, 'staticfiles')
+try:
+    os.makedirs(STATIC_ROOT, exist_ok=True)
+except OSError:
+    pass
 STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
@@ -89,6 +97,7 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 # ── CSRF ──────────────────────────────────────────────────
 CSRF_TRUSTED_ORIGINS = [
     'https://chargeflow-production.up.railway.app',
+    'https://*.vercel.app',
     'http://localhost:8000',
 ]
 
