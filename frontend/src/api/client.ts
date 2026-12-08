@@ -17,7 +17,7 @@ import type {
 
 const BASE_URL = (
   import.meta.env.VITE_API_BASE_URL ??
-  "https://chargeflow-production.up.railway.app"
+  "https://chargeflow-api.vercel.app"
 ).replace(/\/$/, "");
 const TIMEOUT_MS = 8000;
 
