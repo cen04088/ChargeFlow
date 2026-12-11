@@ -181,7 +181,8 @@ class ChargerState(models.Model):
 
 
 class PublicStation(models.Model):
-    """전국 급속(50kW 이상) 충전소 — statId 단위. 내 주변 빈 급속충전소 검색용."""
+    """전국 충전소 — statId 단위. 급속(50kW 이상)·완속·공동주택(H0)을 모두 담는다.
+    주변 검색은 공동주택과 이용 제한 충전소를 빼고, 우리 단지 등록은 공동주택만 쓴다."""
 
     stat_id       = models.CharField(max_length=20, unique=True)
     name          = models.CharField(max_length=100)
@@ -192,14 +193,19 @@ class PublicStation(models.Model):
     open_hours    = models.CharField(max_length=50, blank=True)
     connectors    = models.CharField(max_length=40, blank=True)  # "combo,chademo" 형식
     power_kw      = models.PositiveSmallIntegerField()           # 최대 출력
-    charger_count = models.PositiveSmallIntegerField()           # 50kW 이상 대수
+    charger_count = models.PositiveSmallIntegerField()           # 전체 대수
+    fast_count    = models.PositiveSmallIntegerField(default=0)  # 50kW 이상 대수
+    slow_count    = models.PositiveSmallIntegerField(default=0)  # 50kW 미만 대수
+    kind          = models.CharField(max_length=4, blank=True)   # API kind (H0 = 공동주택)
+    limited       = models.BooleanField(default=False)           # API limitYn == 'Y' (이용 제한)
     is_active     = models.BooleanField(default=True)
     updated_at    = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name        = '전국 급속 충전소'
-        verbose_name_plural = '전국 급속 충전소 목록'
-        indexes             = [models.Index(fields=['latitude', 'longitude'])]
+        verbose_name        = '전국 충전소'
+        verbose_name_plural = '전국 충전소 목록'
+        indexes             = [models.Index(fields=['latitude', 'longitude']),
+                               models.Index(fields=['kind', 'address'])]
 
     def __str__(self):
         return f'{self.stat_id} {self.name}'

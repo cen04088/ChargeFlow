@@ -17,7 +17,7 @@ from chargeflow.models import (
 from chargeflow.services import ev_api
 from chargeflow.services.congestion import compute_level, recompute_all
 from chargeflow.services.nearby import PUBLIC_STALE, feed_is_stale, in_korea, search_nearby, station_status
-from chargeflow.services.public_catalog import deactivate_missing, freshness_report, is_public_fast, sync_items
+from chargeflow.services.public_catalog import deactivate_missing, freshness_report, is_cataloged, sync_items
 
 
 def item(stat_id, charger_id, stat, upd='20261003120000', zcode='41'):
@@ -426,25 +426,26 @@ def _item(**over):
 
 
 class PublicCatalogTests(TestCase):
-    def test_is_public_fast_rules(self):
-        self.assertTrue(is_public_fast(_item()))
-        for over in ({'output': '7'}, {'output': ''}, {'limitYn': 'Y'}, {'kind': 'H0'}, {'delYn': 'Y'},
-                     {'kindDetail': 'C001'}, {'statNm': '기흥휴게소(부산)'}, {'lat': '0'}, {'lat': 'abc'}):
-            self.assertFalse(is_public_fast(_item(**over)), over)
+    def test_is_cataloged_rules(self):
+        for over in ({}, {'output': '7'}, {'output': ''}, {'kind': 'H0'}, {'limitYn': 'Y'}):
+            self.assertTrue(is_cataloged(_item(**over)), over)
+        for over in ({'delYn': 'Y'}, {'kindDetail': 'C001'}, {'statNm': '기흥휴게소(부산)'}, {'lat': '0'}, {'lat': 'abc'}):
+            self.assertFalse(is_cataloged(_item(**over)), over)
 
-    def test_sync_creates_station_and_fast_chargers_only(self):
+    def test_sync_counts_fast_and_slow(self):
         seen = sync_items([_item(chgerId='01', output='100'), _item(chgerId='02', output='200', chgerType='01'),
                            _item(chgerId='03', output='7', chgerType='02')], NOW)
         st = PublicStation.objects.get(stat_id='ME000001')
         self.assertEqual(seen, {'ME000001'})
-        self.assertEqual((st.power_kw, st.charger_count, st.connectors, st.is_active), (200, 2, 'combo,chademo', True))
-        self.assertEqual(set(ChargerState.objects.values_list('charger_id', 'output_kw')), {('01', 100), ('02', 200)})
+        self.assertEqual((st.fast_count, st.slow_count, st.charger_count, st.power_kw), (2, 1, 3, 200))
+        self.assertEqual((st.connectors, st.is_active, st.kind, st.limited), ('combo,chademo', True, 'A0', False))
+        self.assertEqual(set(ChargerState.objects.values_list('charger_id', 'output_kw')),
+                         {('01', 100), ('02', 200), ('03', 7)})
 
-    def test_sync_fills_output_on_existing_slow_row_without_creating_new(self):
-        ChargerState.objects.create(stat_id='ME000001', charger_id='03', stat='2')
-        sync_items([_item(chgerId='01'), _item(chgerId='03', output='7')], NOW)
-        self.assertEqual(ChargerState.objects.get(charger_id='03').output_kw, 7)
-        self.assertEqual(ChargerState.objects.count(), 2)
+    def test_sync_stores_apartment_station_as_limited_h0(self):
+        sync_items([_item(statId='AP000001', output='7', kind='H0', limitYn='Y', addr='경기 파주시 운정로 1')], NOW)
+        st = PublicStation.objects.get(stat_id='AP000001')
+        self.assertEqual((st.kind, st.limited, st.slow_count, st.fast_count), ('H0', True, 1, 0))
 
     def test_sync_is_idempotent_and_updates_status(self):
         sync_items([_item(stat='2')], NOW)
