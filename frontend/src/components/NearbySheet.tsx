@@ -76,7 +76,7 @@ export function NearbySheet({
           </div>
           <Detail
             label="충전기"
-            value={`${s.power_kw}kW · 급속 ${s.total}대`}
+            value={`최대 ${s.power_kw}kW · ${s.total}대`}
           />
           {s.connectors.length > 0 && (
             <Detail

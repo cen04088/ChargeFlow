@@ -66,7 +66,7 @@ export function NearbyListSheet({
   children,
   onPeekHeight,
   handleRef,
-  label = "주변 급속충전소 목록",
+  label = "주변 충전소 목록",
   collapsed = false,
   onCollapse,
 }: NearbyListSheetProps) {

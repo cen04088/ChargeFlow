@@ -468,6 +468,15 @@ body {
   --pin-color: var(--state-unavailable-strong);
 }
 
+/* 빈 곳 핀은 속도별 색: 급속 파랑, 완속 초록(기본 --state-available) */
+.nearby-pin--available.nearby-pin--fast {
+  --pin-color: var(--brand-primary);
+}
+
+.nearby-pin--available.nearby-pin--fast.nearby-pin--focus {
+  --pin-color: var(--brand-deep);
+}
+
 /* 점(축소했거나 다른 핀과 겹칠 때): 보이는 점은 지름 14px(흰 테두리 2px 포함), 고리 없이 옅은 그림자.
    투명한 44×44 영역이 그대로 터치를 받고, 그 가운데(= 점의 가운데)가 좌표에 온다 */
 .nearby-pin--dot {
@@ -979,6 +988,33 @@ html body {
   color: var(--ink);
   font-size: 17px;
   font-weight: 700;
+}
+
+.charge-settings__note {
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 15px;
+  word-break: keep-all;
+}
+
+/* 지도 위 줄 아래의 속도 칩(전체 · 급속 · 완속) */
+.speed-chips {
+  margin: 8px var(--gutter) 0;
+}
+
+.speed-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.speed-dot--fast {
+  background: var(--brand-primary);
+}
+
+.speed-dot--slow {
+  background: var(--state-available);
 }
 
 .charge-settings__title:not(:first-child) {

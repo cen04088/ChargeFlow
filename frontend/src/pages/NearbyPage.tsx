@@ -39,9 +39,11 @@ import {
 import type { Place } from "../lib/placeSearch";
 import {
   MIN_POWER_OPTIONS,
+  SPEED_OPTIONS,
   connectorName,
   useConnector,
   useMinPower,
+  useSpeed,
 } from "../lib/store";
 import { useElementHeight } from "../lib/useElementHeight";
 import { getLocation, logClick, logScreen } from "../lib/toss";
@@ -82,6 +84,7 @@ export default function NearbyPage() {
   toastRef.current = openToast;
   const [connector] = useConnector();
   const [minKw] = useMinPower();
+  const [speed, saveSpeed] = useSpeed();
   const navigate = useNavigate();
   const location = useLocation();
   const cameFromHighway =
@@ -130,6 +133,8 @@ export default function NearbyPage() {
   connectorRef.current = connector;
   const minKwRef = useRef(minKw);
   minKwRef.current = minKw;
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
   const hasResult = useRef(false);
   const searchSeq = useRef(0);
   const locSeq = useRef(0);
@@ -148,12 +153,15 @@ export default function NearbyPage() {
       setError(null);
     }
     try {
-      const kw = minKwRef.current;
+      const sp = speedRef.current;
+      // 최소 출력 조건은 완속에는 적용하지 않는다
+      const kw = sp === "slow" ? 0 : minKwRef.current;
       const raw = await api.nearbyStations(
         p.lat,
         p.lng,
         connectorRef.current,
         kw,
+        sp,
       );
       if (id !== searchSeq.current) return;
       // 서버가 출력 조건을 모르는 버전이어도 화면에는 조건에 맞는 곳만 보인다
@@ -273,10 +281,10 @@ export default function NearbyPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 충전 규격이나 최소 출력이 바뀌면 같은 기준점으로 다시 찾는다
-  const prevFilter = useRef(`${connector}|${minKw}`);
+  // 충전 규격·최소 출력·속도가 바뀌면 같은 기준점으로 다시 찾는다
+  const prevFilter = useRef(`${connector}|${minKw}|${speed}`);
   useEffect(() => {
-    const key = `${connector}|${minKw}`;
+    const key = `${connector}|${minKw}|${speed}`;
     if (prevFilter.current === key) return;
     prevFilter.current = key;
     const p = originRef.current;
@@ -284,7 +292,7 @@ export default function NearbyPage() {
       setExpanded(false);
       void search(p);
     }
-  }, [connector, minKw, search]);
+  }, [connector, minKw, speed, search]);
 
   // 화면이 보이는 동안 60초마다 조용히 새로 받는다
   useEffect(() => {
@@ -499,7 +507,7 @@ export default function NearbyPage() {
         {view.kind === "none" && (
           <div className="nearby-message">
             <p className="nearby-message__title">
-              30km 안에 급속충전소가 없어요
+              30km 안에 충전소가 없어요
             </p>
             <p className="nearby-message__desc">{noneDesc(mapFailed)}</p>
           </div>
@@ -739,6 +747,35 @@ export default function NearbyPage() {
             </svg>
           </button>
         </div>
+        <Chip
+          kind="select"
+          size="medium"
+          margin="none"
+          className="touch-chips speed-chips"
+          aria-label="충전 속도"
+        >
+          {SPEED_OPTIONS.map((o) => (
+            <ChipItem
+              key={o.value}
+              selected={o.value === speed}
+              left={
+                o.value === "all" ? undefined : (
+                  <span
+                    className={`speed-dot speed-dot--${o.value}`}
+                    aria-hidden="true"
+                  />
+                )
+              }
+              onClick={() => {
+                if (o.value === speed) return;
+                logClick("nearby_speed_pick", { speed: o.value });
+                saveSpeed(o.value);
+              }}
+            >
+              {o.label}
+            </ChipItem>
+          ))}
+        </Chip>
       </div>
 
       {/* 지도는 큰 화면(시트)과 낮은 화면(쌓인 배치)에서 같은 자리에 두어 다시 만들지 않는다 */}
@@ -828,7 +865,7 @@ export default function NearbyPage() {
                   <>
                     <p className="nearby-progress">
                       {origin
-                        ? "급속충전소를 찾고 있어요"
+                        ? "충전소를 찾고 있어요"
                         : "현재 위치를 확인하고 있어요"}
                     </p>
                     <Skeleton pattern="listOnly" repeatLastItemCount={3} />
@@ -871,7 +908,7 @@ export default function NearbyPage() {
             <>
               <p className="nearby-progress" role="status">
                 {origin
-                  ? "급속충전소를 찾고 있어요"
+                  ? "충전소를 찾고 있어요"
                   : "현재 위치를 확인하고 있어요"}
               </p>
               <Skeleton pattern="listOnly" repeatLastItemCount={3} />
@@ -948,6 +985,8 @@ function BottomSheetPicker({
   onClose: () => void;
 }) {
   const [minKw, saveMinKw] = useMinPower();
+  const [speed] = useSpeed();
+  const slow = speed === "slow";
   return (
     <BottomSheet
       open={open}
@@ -964,7 +1003,10 @@ function BottomSheetPicker({
       <div className="sheet-body charge-settings">
         <h3 className="charge-settings__title">충전 규격</h3>
         <ConnectorPicker />
-        <h3 className="charge-settings__title">충전 속도</h3>
+        <h3 className="charge-settings__title">최소 출력</h3>
+        {slow && (
+          <p className="charge-settings__note">완속에는 적용되지 않아요</p>
+        )}
         <Chip
           kind="select"
           size="medium"
@@ -976,6 +1018,7 @@ function BottomSheetPicker({
             <ChipItem
               key={o.value}
               selected={o.value === minKw}
+              disabled={slow}
               onClick={() => {
                 logClick("min_power_pick", { kw: o.value });
                 saveMinKw(o.value);

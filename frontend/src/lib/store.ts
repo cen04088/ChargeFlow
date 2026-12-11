@@ -4,7 +4,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { api } from "../api/client";
-import type { Connector, Highway } from "../api/types";
+import type { Connector, Highway, Speed } from "../api/types";
 
 // ── 노선 목록 ──────────────────────────────────
 let highwaysPromise: Promise<Highway[]> | null = null;
@@ -143,6 +143,49 @@ export function useMinPower(): [MinPower, (v: MinPower) => void] {
       // 저장 실패는 무시 — 이번 화면에서는 그대로 쓴다
     }
     minPowerListeners.forEach((l) => l());
+  };
+  return [value, save];
+}
+
+// ── 충전 속도 조건(전체·급속·완속, 이 기기에만 저장) ──────────
+export const SPEED_OPTIONS: { value: Speed; label: string }[] = [
+  { value: "all", label: "전체" },
+  { value: "fast", label: "급속" },
+  { value: "slow", label: "완속" },
+];
+
+const SPEED_KEY = "nearby:speed";
+
+/** 저장된 값을 읽는다. 없거나 깨졌으면 전체 */
+export function parseSpeed(raw: string | null): Speed {
+  return raw === "fast" || raw === "slow" ? raw : "all";
+}
+
+let speed: Speed = (() => {
+  try {
+    return parseSpeed(localStorage.getItem(SPEED_KEY));
+  } catch {
+    return "all";
+  }
+})();
+const speedListeners = new Set<() => void>();
+
+export function useSpeed(): [Speed, (v: Speed) => void] {
+  const value = useSyncExternalStore(
+    (l) => {
+      speedListeners.add(l);
+      return () => speedListeners.delete(l);
+    },
+    () => speed,
+  );
+  const save = (next: Speed) => {
+    speed = next;
+    try {
+      localStorage.setItem(SPEED_KEY, next);
+    } catch {
+      // 저장 실패는 무시 — 이번 화면에서는 그대로 쓴다
+    }
+    speedListeners.forEach((l) => l());
   };
   return [value, save];
 }

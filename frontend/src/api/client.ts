@@ -10,6 +10,7 @@ import type {
   NodeListResponse,
   NotifySubscription,
   PatternResponse,
+  Speed,
   TripResponse,
   UserRoute,
   UserRoutesResponse,
@@ -96,11 +97,13 @@ export const api = {
     lng: number,
     connector: Connector,
     minKw = 0,
+    speed: Speed = "all",
   ) =>
     request<NearbyStationsResponse>("POST", "/stations/nearby/", {
       lat: roundCoord(lat),
       lng: roundCoord(lng),
       connector,
+      speed,
       ...(minKw ? { min_kw: minKw } : {}),
     }),
 

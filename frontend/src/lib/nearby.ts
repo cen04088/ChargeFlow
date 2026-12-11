@@ -46,6 +46,19 @@ export function isUltraFast(s: NearbyStation): boolean {
   return s.power_kw >= ULTRA_FAST_KW;
 }
 
+/** 핀 클래스: 상태별 색, 빈 곳이면 속도별 색(급속 파랑·완속 초록) */
+export function pinClass(
+  s: NearbyStation,
+  opts: { focused?: boolean; dot?: boolean } = {},
+): string {
+  return (
+    `nearby-pin nearby-pin--${s.state}` +
+    (s.state === "available" ? ` nearby-pin--${s.speed === "slow" ? "slow" : "fast"}` : "") +
+    (opts.focused ? " nearby-pin--focus" : "") +
+    (opts.dot ? " nearby-pin--dot" : "")
+  );
+}
+
 export function pinLabel(s: NearbyStation, mode: PinMode): string {
   return mode === "power" ? `${s.power_kw}kW` : pinText(s);
 }
@@ -145,7 +158,7 @@ export function checkedText(iso: string | null, now: number): string {
 
 export function rowCaption(s: NearbyStation, now: number): string {
   const base = `약 ${formatKm(s.distance_km)} · ${s.power_kw}kW${
-    isUltraFast(s) ? " 초급속" : ""
+    s.speed === "slow" ? " 완속" : isUltraFast(s) ? " 초급속" : ""
   }`;
   if (!s.checked_at) return base;
   const min = (now - new Date(s.checked_at).getTime()) / 60000;

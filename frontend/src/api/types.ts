@@ -177,6 +177,9 @@ export interface NotifySubscription {
 
 export type NearbyState = "available" | "full" | "unavailable";
 
+/** 주변 검색의 충전 속도 조건 */
+export type Speed = "all" | "fast" | "slow";
+
 export interface NearbyStation {
   id: number;
   stat_id: string;
@@ -194,6 +197,8 @@ export interface NearbyStation {
   offline: number;
   total: number;
   state: NearbyState;
+  /** 급속 충전기가 한 대라도 있으면 fast */
+  speed: "fast" | "slow";
   checked_at: string | null;
 }
 

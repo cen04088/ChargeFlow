@@ -5,6 +5,7 @@ import { loadKakaoMaps } from "../lib/kakao";
 import {
   declutterPins,
   isDotLevel,
+  pinClass,
   pinPriority,
   isUltraFast,
   pinLabel,
@@ -84,10 +85,7 @@ function pinElement(
   onClick: () => void,
 ) {
   const el = document.createElement("div");
-  el.className =
-    `nearby-pin nearby-pin--${s.state}` +
-    (opts.focused ? " nearby-pin--focus" : "") +
-    (opts.dot ? " nearby-pin--dot" : "");
+  el.className = pinClass(s, opts);
   const ultra = isUltraFast(s);
   if (ultra) el.appendChild(boltIcon());
   const text = document.createElement("span");
@@ -574,7 +572,7 @@ export function NearbyMap({
         ref={box}
         className="nearby-map"
         role="region"
-        aria-label="주변 급속충전소 지도"
+        aria-label="주변 충전소 지도"
       />
     </div>
   );

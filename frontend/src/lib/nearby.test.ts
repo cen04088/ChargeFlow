@@ -16,6 +16,7 @@ import {
   isUltraFast,
   listRows,
   loadLastLocation,
+  pinClass,
   pinLabel,
   pinText,
   roundCoord,
@@ -47,6 +48,7 @@ function st(over: Partial<NearbyStation> = {}): NearbyStation {
     offline: 0,
     total: 2,
     state: "available",
+    speed: "fast",
     checked_at: iso(NOW),
     ...over,
   };
@@ -288,4 +290,20 @@ test("last location round trip", () => {
   memoryStorage();
   saveLastLocation(37.2512, 127.0712);
   expect(loadLastLocation()).toEqual({ lat: 37.251, lng: 127.071 });
+});
+
+test("빈 곳 핀만 속도별 색 클래스를 받는다", () => {
+  expect(pinClass(st({ state: "available", speed: "fast" }))).toBe(
+    "nearby-pin nearby-pin--available nearby-pin--fast",
+  );
+  expect(pinClass(st({ state: "available", speed: "slow" }))).toContain("nearby-pin--slow");
+  expect(pinClass(st({ state: "full", speed: "slow" }))).toBe("nearby-pin nearby-pin--full");
+  expect(pinClass(st(), { focused: true, dot: true })).toBe(
+    "nearby-pin nearby-pin--available nearby-pin--fast nearby-pin--focus nearby-pin--dot",
+  );
+});
+
+test("완속 충전소 줄에는 '완속'을 붙인다", () => {
+  expect(rowCaption(st({ speed: "slow", power_kw: 7 }), NOW)).toBe("약 1.2km · 7kW 완속");
+  expect(rowCaption(st(), NOW)).not.toContain("완속");
 });
