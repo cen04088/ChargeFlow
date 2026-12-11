@@ -238,7 +238,7 @@ def _to_coordinate(value):
 
 
 class NearbyStationsView(APIView):
-    """내 위치 주변 급속충전소 (좌표가 URL·로그에 남지 않도록 POST, 저장하지 않음)"""
+    """내 위치 주변 충전소 (좌표가 URL·로그에 남지 않도록 POST, 저장하지 않음)"""
 
     def post(self, request):
         body = request.data if isinstance(request.data, dict) else {}
@@ -253,7 +253,11 @@ class NearbyStationsView(APIView):
         min_kw = body.get('min_kw')
         if type(min_kw) is not int or min_kw not in (100, 200):
             min_kw = 0
-        return Response(search_nearby(lat, lng, connector, min_kw=min_kw))
+        # 속도: 값을 보내지 않는 이전 앱 버전은 지금처럼 급속만 받는다
+        speed = body.get('speed', 'fast')
+        if speed not in ('all', 'fast', 'slow'):
+            speed = 'all'
+        return Response(search_nearby(lat, lng, connector, min_kw=min_kw, speed=speed))
 
 
 # ──────────────────────────────────────────────

@@ -1,4 +1,5 @@
-"""주변 급속충전소 검색: 충전기 상태로 빈 대수를 판정하고 반경을 넓혀가며 찾는다."""
+"""주변 충전소 검색: 충전기 상태로 빈 대수를 판정하고 반경을 넓혀가며 찾는다.
+속도(전체·급속·완속)를 고르면 그 속도의 충전기만 센다."""
 import math
 from collections import defaultdict
 from datetime import timedelta
@@ -73,30 +74,45 @@ def station_status(rows, now):
     }
 
 
-def _fetch_states(stat_ids, cache):
-    """아직 가져오지 않은 stat_id의 급속 충전기 상태를 500개씩 끊어 조회해 cache에 채운다."""
-    missing = [s for s in stat_ids if s not in cache]
-    for i in range(0, len(missing), ID_CHUNK):
-        chunk = missing[i:i + ID_CHUNK]
-        found = defaultdict(list)
-        rows = ChargerState.objects.filter(
-            stat_id__in=chunk, output_kw__gte=FAST_KW,
-        ).values_list('stat_id', 'stat', 'stat_updated_at')
-        for stat_id, stat, updated_at in rows:
+SPEEDS = ('all', 'fast', 'slow')
+
+
+def charger_rows_for(stat_ids, speed='all'):
+    """{stat_id: [(stat, stat_updated_at), ...]}. 급속은 50kW 이상, 완속은 50kW 미만,
+    전체는 출력 조건 없이(출력 모름 포함) 센다. 500개씩 끊어 조회한다."""
+    stat_ids = list(stat_ids)
+    found = {sid: [] for sid in stat_ids}
+    for i in range(0, len(stat_ids), ID_CHUNK):
+        qs = ChargerState.objects.filter(stat_id__in=stat_ids[i:i + ID_CHUNK])
+        if speed == 'fast':
+            qs = qs.filter(output_kw__gte=FAST_KW)
+        elif speed == 'slow':
+            qs = qs.filter(output_kw__lt=FAST_KW)
+        for stat_id, stat, updated_at in qs.values_list('stat_id', 'stat', 'stat_updated_at'):
             found[stat_id].append((stat, updated_at))
-        for stat_id in chunk:
-            cache[stat_id] = found.get(stat_id, [])
+    return found
 
 
-def _candidates(lat, lng, radius, connector, min_kw=0):
+def _fetch_states(stat_ids, speed, cache):
+    """아직 가져오지 않은 stat_id의 충전기 상태를 cache에 채운다."""
+    missing = [s for s in stat_ids if s not in cache]
+    cache.update(charger_rows_for(missing, speed))
+
+
+def _candidates(lat, lng, radius, connector, min_kw=0, speed='all'):
     d_lat = radius / KM_PER_DEG_LAT
     d_lng = radius / (KM_PER_DEG_LAT * max(math.cos(math.radians(lat)), 1e-6))
+    # 공동주택(입주민 전용)과 이용 제한 충전소는 주변 검색에 넣지 않는다
     qs = PublicStation.objects.filter(
-        is_active=True,
+        is_active=True, limited=False,
         latitude__gte=lat - d_lat, latitude__lte=lat + d_lat,
         longitude__gte=lng - d_lng, longitude__lte=lng + d_lng,
-    )
-    if min_kw:
+    ).exclude(kind='H0')
+    if speed == 'fast':
+        qs = qs.filter(fast_count__gt=0)
+    elif speed == 'slow':
+        qs = qs.filter(slow_count__gt=0)
+    if min_kw and speed != 'slow':
         qs = qs.filter(power_kw__gte=min_kw)
     found = []
     for st in qs:
@@ -110,9 +126,9 @@ def _candidates(lat, lng, radius, connector, min_kw=0):
     return found
 
 
-def _scan(lat, lng, radius, connector, now, cache, min_kw=0):
-    cands = _candidates(lat, lng, radius, connector, min_kw)
-    _fetch_states([st.stat_id for _, st in cands], cache)
+def _scan(lat, lng, radius, connector, now, cache, min_kw=0, speed='all'):
+    cands = _candidates(lat, lng, radius, connector, min_kw, speed)
+    _fetch_states([st.stat_id for _, st in cands], speed, cache)
     result = []
     for dist, st in cands:
         status = station_status(cache[st.stat_id], now)
@@ -134,17 +150,20 @@ def _to_dict(dist, st, status):
         'operator': st.operator,
         'open_hours': st.open_hours,
         'connectors': [c for c in st.connectors.split(',') if c],
+        'speed': 'fast' if st.fast_count > 0 else 'slow',
         **status,
     }
 
 
-def search_nearby(lat, lng, connector='', now=None, min_kw=0):
+def search_nearby(lat, lng, connector='', now=None, min_kw=0, speed='all'):
     now = now or timezone.now()
+    if speed not in SPEEDS:
+        speed = 'all'
     cache = {}
     found = []
     radius = RADII_KM[-1]
     for radius in RADII_KM:
-        found = _scan(lat, lng, radius, connector, now, cache, min_kw)
+        found = _scan(lat, lng, radius, connector, now, cache, min_kw, speed)
         if sum(1 for _, _, s in found if s['state'] == 'available') >= MIN_AVAILABLE_STATIONS:
             break
     found.sort(key=lambda t: t[0])

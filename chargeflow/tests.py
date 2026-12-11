@@ -647,11 +647,13 @@ class SyncPublicStationsTests(TestCase):
         self.assertEqual((r['stations'], r['chargers'], r['within_2h']), (0, 0, 0.0))
 
 
-def _station(stat_id, lat, lng, chargers, connectors='combo'):
+def _station(stat_id, lat, lng, chargers, connectors='combo', **fields):
     """chargers: (stat, age_minutes, output_kw) 목록."""
     st = PublicStation.objects.create(
         stat_id=stat_id, name=f'충전소 {stat_id}', address='주소', latitude=lat, longitude=lng,
         connectors=connectors, power_kw=100, charger_count=len(chargers),
+        fast_count=sum(1 for _, _, kw in chargers if kw is not None and kw >= 50),
+        slow_count=sum(1 for _, _, kw in chargers if kw is not None and kw < 50), **fields,
     )
     for i, (stat, age, kw) in enumerate(chargers):
         ChargerState.objects.create(
@@ -678,8 +680,35 @@ class NearbyServiceTests(TestCase):
 
     def test_only_fast_chargers_are_counted(self):
         _station('A', 37.2590, 127.07, [('3', 5, 100), ('2', 5, 7), ('2', 5, None)])
-        st = search_nearby(37.25, 127.07, now=NOW)['stations'][0]
+        st = search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'][0]
         self.assertEqual((st['available'], st['total'], st['state']), (0, 1, 'full'))
+
+    def test_all_speed_counts_every_charger(self):
+        _station('A', 37.2590, 127.07, [('3', 5, 100), ('2', 5, 7), ('2', 5, None)])
+        st = search_nearby(37.25, 127.07, now=NOW)['stations'][0]
+        self.assertEqual((st['available'], st['total'], st['state'], st['speed']), (2, 3, 'available', 'fast'))
+
+    def test_speed_filter_counts_only_that_speed(self):
+        _station('S1', 37.2590, 127.07, [('3', 5, 100), ('2', 5, 7)])
+        slow = search_nearby(37.25, 127.07, now=NOW, speed='slow')['stations'][0]
+        fast = search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'][0]
+        self.assertEqual((slow['available'], slow['state']), (1, 'available'))
+        self.assertEqual((fast['available'], fast['state']), (0, 'full'))
+        self.assertEqual(slow['speed'], 'fast')  # 급속이 한 대라도 있으면 급속 충전소로 표시
+
+    def test_slow_only_station_is_hidden_from_fast_and_marked_slow(self):
+        _station('S2', 37.2590, 127.07, [('2', 5, 7)])
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'], [])
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW)['stations'][0]['speed'], 'slow')
+
+    def test_apartment_and_limited_stations_are_not_in_nearby(self):
+        _station('H1', 37.2590, 127.07, [('2', 5, 7)], kind='H0')
+        _station('L1', 37.2590, 127.07, [('2', 5, 7)], limited=True)
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW)['stations'], [])
+
+    def test_slow_ignores_min_kw(self):
+        _station('S3', 37.2590, 127.07, [('2', 5, 7)])
+        self.assertEqual(len(search_nearby(37.25, 127.07, now=NOW, min_kw=100, speed='slow')['stations']), 1)
 
     def test_min_kw_keeps_only_faster_stations(self):
         slow = _station('SLOW', 37.2590, 127.07, [('2', 5, 50)])
@@ -822,6 +851,20 @@ class NearbyApiTests(TestCase):
         _station('A', 37.259, 127.07, [('2', 5, 100)], connectors='chademo')
         res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07, 'connector': 'zzz'}, format='json')
         self.assertEqual(len(res.data['stations']), 1)
+
+    def test_speed_param_filters_and_unknown_means_all(self, _now):
+        _station('F', 37.259, 127.07, [('2', 5, 100)])
+        _station('S', 37.260, 127.07, [('2', 5, 7)])
+
+        def ids(speed):
+            res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07, 'speed': speed}, format='json')
+            return [s['stat_id'] for s in res.data['stations']]
+
+        self.assertEqual(ids('slow'), ['S'])
+        self.assertEqual(ids('fast'), ['F'])
+        self.assertEqual(ids('bogus'), ['F', 'S'])
+        res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07}, format='json')
+        self.assertEqual([s['stat_id'] for s in res.data['stations']], ['F'])  # 이전 앱 버전 호환
 
     def test_get_is_not_allowed(self, _now):
         self.assertEqual(self.client.get(self.URL + '?lat=37.25&lng=127.07').status_code, 405)
