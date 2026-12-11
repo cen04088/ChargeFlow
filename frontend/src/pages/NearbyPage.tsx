@@ -18,7 +18,11 @@ import {
   NearbyListSheet,
   type SheetToggleBy,
 } from "../components/NearbyListSheet";
-import { ModeTabLabel, ModeTabs } from "../components/ModeTabs";
+import {
+  HomeComplexTabLink,
+  ModeTabLabel,
+  ModeTabs,
+} from "../components/ModeTabs";
 import { NearbyMap } from "../components/NearbyMap";
 import { NearbySheet } from "../components/NearbySheet";
 import { PlaceSearch } from "../components/PlaceSearch";
@@ -660,11 +664,17 @@ export default function NearbyPage() {
     <main className={mapLayout ? "page page--map" : "page"}>
       <div className="nearby-intro">
         {/* 제목은 화면낭독기에만 — 보이는 상단은 한 줄이다: 화면 탭 + 검색·충전 규격 아이콘 */}
-        <h1 className="sr-only">주변 급속충전소</h1>
+        <h1 className="sr-only">주변 충전소</h1>
         <div className="nearby-top">
           <ModeTabs
             current="nearby"
-            other={
+            links={{
+              home: (
+                <HomeComplexTabLink
+                  onClick={() => logClick("nearby_open_home")}
+                />
+              ),
+              highway: (
               <Link
                 to="/highways"
                 state={{ from: "home" }}
@@ -683,7 +693,8 @@ export default function NearbyPage() {
               >
                 <ModeTabLabel mode="highway" />
               </Link>
-            }
+              ),
+            }}
           />
           <button
             type="button"

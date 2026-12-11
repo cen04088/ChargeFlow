@@ -868,7 +868,7 @@ html body {
   outline-offset: 2px;
 }
 
-/* 화면 탭(주변 충전소 | 고속도로). 홈과 고속도로 화면 맨 위 같은 자리에 둔다 */
+/* 화면 탭(주변 | 우리 단지 | 고속도로). 모든 화면 맨 위 같은 자리에 둔다 */
 .mode-tabs {
   display: flex;
   gap: 4px;
@@ -910,7 +910,9 @@ html body {
   margin: 0;
 }
 
+/* 세 칸이 아이콘 버튼 둘과 한 줄에 들어가도록 글자 길이만큼 나눠 가진다 */
 .nearby-top .mode-tab {
+  flex: 1 1 auto;
   font-size: 16px;
   padding-inline: 4px;
 }
@@ -943,7 +945,7 @@ html body {
 }
 
 /* 좁은 화면에서는 탭의 아이콘을 빼고 글자만 둔다(한 줄 유지) */
-@media (max-width: 400px) {
+@media (max-width: 480px) {
   .nearby-top .mode-tab svg {
     display: none;
   }
