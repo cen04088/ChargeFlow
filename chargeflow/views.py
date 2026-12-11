@@ -15,7 +15,7 @@ from .models import (
     HighwayNode, HighwayNodeCharger, HomeComplex, NodeStationMapping, StationCongestion, UserRoute, UserSetting,
 )
 from .serializers import ChargingStationSerializer, HighwayNodeSerializer, HighwaySerializer
-from .services import home, toss_notify
+from .services import home, home_alerts, toss_notify
 from .services.congestion import (
     detour_extra_minutes, estimate_wait_minutes, predict, serialize_congestion, station_realtime,
     weekly_pattern,
@@ -686,6 +686,20 @@ class HomeView(UserScopedAPIView):
 
     def delete(self, request):
         home.unregister(self.user_key)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class HomeNotifyView(UserScopedAPIView):
+    """우리 단지 충전 완료 알림 신청(1회성)·해지. 웹 사용자는 신청은 되지만 받을 수 없다."""
+
+    def post(self, request):
+        if not HomeComplex.objects.filter(user_key=self.user_key).exists():
+            return Response({'detail': '우리 단지를 먼저 등록해 주세요.'}, status=status.HTTP_404_NOT_FOUND)
+        home_alerts.subscribe(self.user_key, timezone.now())
+        return Response({'active': True, 'deliverable': home.deliverable(self.user_key)})
+
+    def delete(self, request):
+        home_alerts.unsubscribe(self.user_key)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

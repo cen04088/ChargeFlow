@@ -12,9 +12,9 @@ from rest_framework.test import APIClient
 from chargeflow.management.commands import poll_charger_status as poller
 from chargeflow.models import (
     ChargerState, ChargerStatusLog, CongestionNotifySubscription, Highway, HighwayNode, HomeComplex,
-    HighwayNodeCharger, PollerStatus, PublicStation, StationCongestion, UserRoute,
+    HighwayNodeCharger, HomeAlertSubscription, PollerStatus, PublicStation, StationCongestion, UserRoute,
 )
-from chargeflow.services import ev_api
+from chargeflow.services import ev_api, home_alerts
 from chargeflow.services.congestion import compute_level, recompute_all
 from chargeflow.services.nearby import PUBLIC_STALE, feed_is_stale, in_korea, search_nearby, station_status
 from chargeflow.services.home import search_complexes
@@ -958,3 +958,85 @@ class HomeComplexTests(TestCase):
     def test_toss_user_is_deliverable(self):
         client = APIClient(HTTP_X_ANON_KEY='me')
         self.assertIs(self.register(client).json()['complex']['notify']['deliverable'], True)
+
+
+class HomeAlertTests(Fixture):
+    ADDR = '경기 파주시 운정로 1'
+    SEND = 'send_home_charge_done_message'
+
+    def setUp(self):
+        super().setUp()
+        PublicStation.objects.create(stat_id='AP1', name='운정 OO아파트', address=self.ADDR, kind='H0',
+                                     limited=True, latitude=37.71, longitude=126.75,
+                                     power_kw=7, charger_count=2, slow_count=2)
+        for cid in ('01', '02'):
+            ChargerState.objects.create(stat_id='AP1', charger_id=cid, stat='3', output_kw=7,
+                                        stat_updated_at=timezone.now() - timedelta(hours=1))
+        HomeComplex.objects.create(user_key='ait:me', address=self.ADDR, name='운정 OO아파트',
+                                   consented_at=timezone.now())
+        # 폴러가 휴게소 기준선부터 맞추게 첫 실행을 미리 해 둔다
+        self.run_poll(baseline_items=[item('ST1', '01', '2'), item('ST2', '01', '2')])
+
+    @property
+    def upd(self):
+        return fmt(timezone.now())
+
+    def patch_send(self, **kw):
+        return mock.patch.object(home_alerts.toss_notify, self.SEND, **kw)
+
+    def test_one_message_per_subscription_when_chargers_finish(self):
+        HomeAlertSubscription.objects.create(user_key='ait:me')
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd),
+                                        item('AP1', '02', '2', self.upd)])
+        send.assert_called_once_with('ait:me', '운정 OO아파트')
+        sub = HomeAlertSubscription.objects.get(user_key='ait:me')
+        self.assertFalse(sub.is_active)
+        self.assertIsNotNone(sub.notified_at)
+
+    def test_no_change_keeps_subscription(self):
+        HomeAlertSubscription.objects.create(user_key='ait:me')
+        with self.patch_send() as send:
+            self.run_poll(status_items=[item('AP1', '01', '3', self.upd)])
+        send.assert_not_called()
+        self.assertTrue(HomeAlertSubscription.objects.get().is_active)
+
+    def test_offline_to_available_does_not_notify(self):
+        ChargerState.objects.filter(stat_id='AP1').update(stat='1')
+        HomeAlertSubscription.objects.create(user_key='ait:me')
+        with self.patch_send() as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        send.assert_not_called()
+
+    def test_expired_subscription_is_closed_without_message(self):
+        HomeAlertSubscription.objects.create(user_key='ait:me',
+                                             subscribed_at=timezone.now() - timedelta(hours=13))
+        with self.patch_send() as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        send.assert_not_called()
+        self.assertFalse(HomeAlertSubscription.objects.get().is_active)
+
+    def test_subscribe_api_and_web_user_not_deliverable(self):
+        toss = APIClient(HTTP_X_ANON_KEY='me')
+        self.assertEqual(toss.post('/api/v1/me/home/notify/').json(), {'active': True, 'deliverable': True})
+        self.assertIs(toss.get('/api/v1/me/home/').json()['complex']['notify']['active'], True)
+        self.assertEqual(toss.delete('/api/v1/me/home/notify/').status_code, 204)
+        self.assertIs(toss.get('/api/v1/me/home/').json()['complex']['notify']['active'], False)
+
+        web = APIClient()
+        self.assertEqual(web.post('/api/v1/me/home/notify/').status_code, 404)  # 단지 미등록
+        web.put('/api/v1/me/home/', {'address': self.ADDR, 'consent': True}, format='json')
+        self.assertEqual(web.post('/api/v1/me/home/notify/').json(), {'active': True, 'deliverable': False})
+
+    def test_resubscribe_restarts_expiry(self):
+        sub = HomeAlertSubscription.objects.create(user_key='ait:me', is_active=False,
+                                                   subscribed_at=timezone.now() - timedelta(days=1))
+        APIClient(HTTP_X_ANON_KEY='me').post('/api/v1/me/home/notify/')
+        sub.refresh_from_db()
+        self.assertTrue(sub.is_active)
+        self.assertLess(timezone.now() - sub.subscribed_at, timedelta(minutes=1))
+
+    def test_unregister_removes_subscription(self):
+        HomeAlertSubscription.objects.create(user_key='ait:me')
+        APIClient(HTTP_X_ANON_KEY='me').delete('/api/v1/me/home/')
+        self.assertFalse(HomeAlertSubscription.objects.exists())

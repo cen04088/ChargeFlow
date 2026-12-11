@@ -37,7 +37,7 @@ from chargeflow.models import (
     ChargerState, ChargerStatusLog, ChargingStation, CongestionNotifySubscription,
     HighwayNodeCharger, PollerStatus, PublicStation, StationCongestion, UserRoute,
 )
-from chargeflow.services import ev_api, toss_notify
+from chargeflow.services import ev_api, home_alerts, toss_notify
 from chargeflow.services.congestion import record_samples, recompute_all
 
 logger = logging.getLogger(__name__)
@@ -248,6 +248,7 @@ def run_cycle(api_key, stdout, force_baseline=False, interval_sec=300, period=No
         or now - status.last_baseline_at > BASELINE_MAX_AGE
     )
     need_light = not need_full and (gap is None or gap > timedelta(minutes=period) - timedelta(seconds=30))
+    home_before = home_alerts.snapshot(now)  # 우리 단지 알림: 갱신 전 상태
 
     try:
         if need_full:
@@ -280,6 +281,7 @@ def run_cycle(api_key, stdout, force_baseline=False, interval_sec=300, period=No
     record_samples(now)
     _notify_cleared(transitions, now, stdout)
     _notify_favorites(transitions, now, stdout)
+    home_alerts.notify_completed(home_before, now, stdout)
 
     ChargerStatusLog.objects.filter(checked_at__lt=now - LOG_RETENTION).delete()
 

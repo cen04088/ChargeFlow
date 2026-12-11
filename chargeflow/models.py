@@ -390,3 +390,19 @@ class HomeComplex(models.Model):
 
     def __str__(self):
         return f'{self.user_key} → {self.name}'
+
+
+class HomeAlertSubscription(models.Model):
+    """우리 단지 충전 완료 알림 신청 (1회성, 만료 있음). 사용자당 하나."""
+
+    user_key      = models.CharField(max_length=128, unique=True)
+    is_active     = models.BooleanField(default=True)
+    subscribed_at = models.DateTimeField(default=timezone.now)  # 다시 신청하면 갱신 — 만료 계산 기준
+    notified_at   = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name        = '우리 단지 알림 신청'
+        verbose_name_plural = '우리 단지 알림 신청 목록'
+
+    def __str__(self):
+        return f'{self.user_key} [{"활성" if self.is_active else "완료/해지"}]'

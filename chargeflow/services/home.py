@@ -3,8 +3,8 @@ from collections import OrderedDict
 
 from django.db.models import Q
 
-from chargeflow.models import HomeComplex, PublicStation
-from chargeflow.services import toss_notify
+from chargeflow.models import HomeAlertSubscription, HomeComplex, PublicStation
+from chargeflow.services import home_alerts, toss_notify
 from chargeflow.services.nearby import charger_rows_for, station_status
 
 MIN_QUERY = 2
@@ -59,8 +59,13 @@ def complex_status(complex_, now):
     return station_status(rows, now)
 
 
-def _notify(complex_):
-    return {'active': False, 'deliverable': toss_notify.recipient_header(complex_.user_key) is not None}
+def deliverable(user_key):
+    return toss_notify.recipient_header(user_key) is not None
+
+
+def _notify(complex_, now):
+    return {'active': home_alerts.is_subscribed(complex_.user_key, now),
+            'deliverable': deliverable(complex_.user_key)}
 
 
 def _pending_feedback(complex_, now):
@@ -78,7 +83,7 @@ def serialize_home(complex_, now):
         'latitude': str(first.latitude) if first else None,
         'longitude': str(first.longitude) if first else None,
         'status': complex_status(complex_, now),
-        'notify': _notify(complex_),
+        'notify': _notify(complex_, now),
         'pending_feedback': _pending_feedback(complex_, now),
     }}
 
@@ -96,4 +101,6 @@ def register(user_key, address, now):
 
 
 def unregister(user_key):
+    """등록과 함께 알림 신청·응답 기록까지 지운다."""
+    HomeAlertSubscription.objects.filter(user_key=user_key).delete()
     HomeComplex.objects.filter(user_key=user_key).delete()
