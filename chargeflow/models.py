@@ -373,3 +373,20 @@ class CongestionNotifySubscription(models.Model):
     def __str__(self):
         state = '활성' if self.is_active else '완료/해지'
         return f'{self.user_key} ← {self.ra_node.name} [{state}]'
+
+class HomeComplex(models.Model):
+    """사용자가 등록한 우리 단지 (사용자당 하나). 공동주택 충전소를 주소로 묶는다.
+    사용자 위치 좌표는 저장하지 않는다. 등록을 지우면 알림 구독·응답 기록도 함께 지운다."""
+
+    user_key     = models.CharField(max_length=128, unique=True)
+    address      = models.CharField(max_length=200)
+    name         = models.CharField(max_length=100)
+    consented_at = models.DateTimeField()
+    created_at   = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name        = '우리 단지'
+        verbose_name_plural = '우리 단지 목록'
+
+    def __str__(self):
+        return f'{self.user_key} → {self.name}'

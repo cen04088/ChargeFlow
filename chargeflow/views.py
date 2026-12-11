@@ -15,7 +15,7 @@ from .models import (
     HighwayNode, HighwayNodeCharger, NodeStationMapping, StationCongestion, UserRoute, UserSetting,
 )
 from .serializers import ChargingStationSerializer, HighwayNodeSerializer, HighwaySerializer
-from .services import toss_notify
+from .services import home, toss_notify
 from .services.congestion import (
     detour_extra_minutes, estimate_wait_minutes, predict, serialize_congestion, station_realtime,
     weekly_pattern,
@@ -649,6 +649,16 @@ class CongestionNotifySubscribeView(UserScopedAPIView):
             user_key=self.user_key, ra_node_id=pk,
         ).update(is_active=False)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ──────────────────────────────────────────────
+# GET /api/v1/complexes/search/?q=
+# ──────────────────────────────────────────────
+class ComplexSearchView(APIView):
+    """우리 단지 찾기: 공동주택 충전소를 주소별로 묶어 돌려준다."""
+
+    def get(self, request):
+        return Response({'complexes': home.search_complexes(request.query_params.get('q'))})
 
 
 def index_view(request):

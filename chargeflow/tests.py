@@ -17,6 +17,7 @@ from chargeflow.models import (
 from chargeflow.services import ev_api
 from chargeflow.services.congestion import compute_level, recompute_all
 from chargeflow.services.nearby import PUBLIC_STALE, feed_is_stale, in_korea, search_nearby, station_status
+from chargeflow.services.home import search_complexes
 from chargeflow.services.public_catalog import deactivate_missing, freshness_report, is_cataloged, sync_items
 
 
@@ -871,3 +872,37 @@ class NearbyApiTests(TestCase):
 
     def test_station_detail_route_still_works(self, _now):
         self.assertEqual(self.client.get('/api/v1/stations/999999/').status_code, 404)
+
+
+class HomeComplexTests(TestCase):
+    ADDR = '경기 파주시 운정로 1'
+
+    def setUp(self):
+        for sid, name in (('AP1', '운정 OO아파트 101동'), ('AP2', '운정 OO아파트')):
+            PublicStation.objects.create(stat_id=sid, name=name, address=self.ADDR, kind='H0',
+                                         limited=True, latitude=37.71, longitude=126.75,
+                                         power_kw=7, charger_count=3, slow_count=3)
+        PublicStation.objects.create(stat_id='PB1', name='운정 공영주차장', address='경기 파주시 운정로 9',
+                                     latitude=37.71, longitude=126.75, power_kw=7, charger_count=2, slow_count=2)
+        self.client = APIClient()
+
+    def register(self, client=None, **body):
+        body = {'address': self.ADDR, 'consent': True, **body}
+        return (client or self.client).put('/api/v1/me/home/', body, format='json')
+
+    def test_search_groups_apartment_stations_by_address(self):
+        res = self.client.get('/api/v1/complexes/search/', {'q': '운정'}).json()['complexes']
+        self.assertEqual(len(res), 1)
+        c = res[0]
+        self.assertEqual((c['name'], c['address'], sorted(c['stat_ids'])), ('운정 OO아파트', self.ADDR, ['AP1', 'AP2']))
+        self.assertEqual((c['station_count'], c['charger_count'], c['slow_count']), (2, 6, 6))
+
+    def test_search_matches_address_and_skips_inactive(self):
+        self.assertEqual(len(search_complexes('파주시')), 1)
+        PublicStation.objects.filter(kind='H0').update(is_active=False)
+        self.assertEqual(search_complexes('운정'), [])
+
+    def test_short_or_blank_query_returns_empty(self):
+        for q in ('운', '   ', '', None):
+            with self.assertNumQueries(0):
+                self.assertEqual(search_complexes(q), [])

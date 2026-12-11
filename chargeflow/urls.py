@@ -36,6 +36,11 @@ urlpatterns = [
          views.NearbyStationsView.as_view(),
          name='stations-nearby'),
 
+    # 우리 단지 찾기
+    path('complexes/search/',
+         views.ComplexSearchView.as_view(),
+         name='complex-search'),
+
     # 충전소 상세
     path('stations/<int:pk>/',
          views.StationDetailView.as_view(),
