@@ -35,7 +35,7 @@ from django.utils import timezone
 
 from chargeflow.models import (
     ChargerState, ChargerStatusLog, ChargingStation, CongestionNotifySubscription,
-    HighwayNodeCharger, PollerStatus, PublicStation, StationCongestion, UserRoute,
+    HighwayNodeCharger, HomeComplex, PollerStatus, PublicStation, StationCongestion, UserRoute,
 )
 from chargeflow.services import ev_api, home_alerts, toss_notify
 from chargeflow.services.congestion import record_samples, recompute_all
@@ -99,6 +99,11 @@ def _apply_items(items, tracked, now, *, create_for=None, log_for=None):
         # 같은 충전기의 더 오래된 이벤트가 늦게 와도 최신 상태를 덮지 않는다
         if row.stat_updated_at and updated_at and updated_at < row.stat_updated_at:
             continue
+        # 바뀐 것이 없으면 다시 쓰지 않는다 (전국 충전기 수만 행을 주기마다 갱신하지 않게)
+        if (row.stat == stat and row.charging_since == since
+                and (updated_at is None or updated_at == row.stat_updated_at)
+                and (not zcode or row.zcode) and (not chger_type or row.chger_type == chger_type)):
+            continue
         if zcode and not row.zcode:
             row.zcode = zcode
         if chger_type:
@@ -124,8 +129,13 @@ def _apply_items(items, tracked, now, *, create_for=None, log_for=None):
 
 
 def _public_ids():
-    """전국 급속 충전소(PublicStation) 중 활성 statId"""
-    return set(PublicStation.objects.filter(is_active=True).values_list('stat_id', flat=True))
+    """전국 충전소(PublicStation) 중 활성 statId. 공동주택(H0)은 우리 단지로 등록된 주소만 추적한다."""
+    active = PublicStation.objects.filter(is_active=True)
+    ids = set(active.exclude(kind='H0').values_list('stat_id', flat=True))
+    addresses = set(HomeComplex.objects.values_list('address', flat=True))
+    if addresses:
+        ids |= set(active.filter(kind='H0', address__in=addresses).values_list('stat_id', flat=True))
+    return ids
 
 
 def _tracked_ids():

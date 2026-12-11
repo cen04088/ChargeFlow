@@ -137,7 +137,7 @@ def _scan(lat, lng, radius, connector, now, cache, min_kw=0, speed='all'):
     return result
 
 
-def _to_dict(dist, st, status):
+def _to_dict(dist, st, status, speed='all'):
     return {
         'id': st.pk,
         'stat_id': st.stat_id,
@@ -150,7 +150,8 @@ def _to_dict(dist, st, status):
         'operator': st.operator,
         'open_hours': st.open_hours,
         'connectors': [c for c in st.connectors.split(',') if c],
-        'speed': 'fast' if st.fast_count > 0 else 'slow',
+        # 핀 색: 속도를 골랐으면 그 속도, 전체면 급속이 한 대라도 있으면 급속
+        'speed': speed if speed != 'all' else ('fast' if st.fast_count > 0 else 'slow'),
         **status,
     }
 
@@ -170,7 +171,7 @@ def search_nearby(lat, lng, connector='', now=None, min_kw=0, speed='all'):
     with_slot = [t for t in found if t[2]['state'] == 'available'][:MAX_AVAILABLE]
     others = [t for t in found if t[2]['state'] != 'available'][:MAX_OTHER]
     chosen = sorted(with_slot + others, key=lambda t: t[0])
-    stations = [_to_dict(*t) for t in chosen]
+    stations = [_to_dict(*t, speed=speed) for t in chosen]
     return {
         'radius_km': radius,
         'fetched_at': now.isoformat(),

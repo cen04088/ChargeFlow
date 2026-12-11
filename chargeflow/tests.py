@@ -695,7 +695,11 @@ class NearbyServiceTests(TestCase):
         fast = search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'][0]
         self.assertEqual((slow['available'], slow['state']), (1, 'available'))
         self.assertEqual((fast['available'], fast['state']), (0, 'full'))
-        self.assertEqual(slow['speed'], 'fast')  # 급속이 한 대라도 있으면 급속 충전소로 표시
+
+    def test_speed_field_follows_filter(self):
+        _station('M1', 37.2590, 127.07, [('3', 5, 100), ('2', 5, 7)])
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW, speed='slow')['stations'][0]['speed'], 'slow')
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'][0]['speed'], 'fast')
 
     def test_slow_only_station_is_hidden_from_fast_and_marked_slow(self):
         _station('S2', 37.2590, 127.07, [('2', 5, 7)])
@@ -874,6 +878,9 @@ class NearbyApiTests(TestCase):
         self.assertEqual(self.client.get('/api/v1/stations/999999/').status_code, 404)
 
 
+TOSS_CONFIGURED = {'TOSS_MTLS_CERT': 'c', 'TOSS_MTLS_KEY': 'k', 'TOSS_TEMPLATE_HOME_CHARGE_DONE': 't'}
+
+
 class HomeComplexTests(TestCase):
     ADDR = '경기 파주시 운정로 1'
 
@@ -955,9 +962,25 @@ class HomeComplexTests(TestCase):
         self.assertIsNone(self.client.get('/api/v1/me/home/').json()['complex'])
         self.assertFalse(HomeComplex.objects.exists())
 
-    def test_toss_user_is_deliverable(self):
+    def test_toss_user_is_deliverable_only_when_template_configured(self):
         client = APIClient(HTTP_X_ANON_KEY='me')
-        self.assertIs(self.register(client).json()['complex']['notify']['deliverable'], True)
+        self.assertIs(self.register(client).json()['complex']['notify']['deliverable'], False)
+        with mock.patch.dict('os.environ', TOSS_CONFIGURED):
+            self.assertIs(client.get('/api/v1/me/home/').json()['complex']['notify']['deliverable'], True)
+
+    def test_status_denominator_counts_only_judged_chargers(self):
+        now = timezone.now()
+        ChargerState.objects.create(stat_id='AP1', charger_id='01', stat='3', output_kw=7, stat_updated_at=now)
+        for cid in ('02', '03'):
+            ChargerState.objects.create(stat_id='AP1', charger_id=cid, stat='2', output_kw=7,
+                                        stat_updated_at=now - timedelta(hours=30))
+        self.register()
+        st = self.client.get('/api/v1/me/home/').json()['complex']['status']
+        self.assertEqual((st['available'], st['charging'], st['total'], st['unknown']), (0, 1, 1, 2))
+
+    def test_catalog_address_is_stripped_so_registration_matches(self):
+        sync_items([_item(statId='AP9', kind='H0', limitYn='Y', output='7', addr='  경기 파주시 운정로 7 ')], NOW)
+        self.assertEqual(PublicStation.objects.get(stat_id='AP9').address, '경기 파주시 운정로 7')
 
 
 class HomeAlertTests(Fixture):
@@ -1016,6 +1039,7 @@ class HomeAlertTests(Fixture):
         send.assert_not_called()
         self.assertFalse(HomeAlertSubscription.objects.get().is_active)
 
+    @mock.patch.dict('os.environ', {'TOSS_MTLS_CERT': 'c', 'TOSS_MTLS_KEY': 'k', 'TOSS_TEMPLATE_HOME_CHARGE_DONE': 't'})
     def test_subscribe_api_and_web_user_not_deliverable(self):
         toss = APIClient(HTTP_X_ANON_KEY='me')
         self.assertEqual(toss.post('/api/v1/me/home/notify/').json(), {'active': True, 'deliverable': True})
@@ -1027,6 +1051,28 @@ class HomeAlertTests(Fixture):
         self.assertEqual(web.post('/api/v1/me/home/notify/').status_code, 404)  # 단지 미등록
         web.put('/api/v1/me/home/', {'address': self.ADDR, 'consent': True}, format='json')
         self.assertEqual(web.post('/api/v1/me/home/notify/').json(), {'active': True, 'deliverable': False})
+
+    def test_unregistered_apartment_is_not_tracked(self):
+        PublicStation.objects.create(stat_id='AP2', name='다른 아파트', address='경기 파주시 다른로 2', kind='H0',
+                                     limited=True, latitude=37.7, longitude=126.7,
+                                     power_kw=7, charger_count=1, slow_count=1)
+        ChargerState.objects.create(stat_id='AP2', charger_id='01', stat='3', output_kw=7,
+                                    stat_updated_at=timezone.now() - timedelta(hours=1))
+        self.run_poll(status_items=[item('AP2', '01', '2', self.upd), item('AP1', '01', '2', self.upd)])
+        self.assertEqual(ChargerState.objects.get(stat_id='AP2').stat, '3')  # 등록 안 된 단지는 갱신 안 함
+        self.assertEqual(ChargerState.objects.get(stat_id='AP1', charger_id='01').stat, '2')
+
+    def test_unchanged_public_charger_is_not_rewritten(self):
+        row = ChargerState.objects.get(stat_id='AP1', charger_id='01')
+        row.stat_updated_at = row.stat_updated_at.replace(microsecond=0)
+        row.zcode = '41'
+        row.save()
+        same = item('AP1', '01', '3', fmt(row.stat_updated_at))
+        with mock.patch.object(poller.ChargerState.objects, 'bulk_update',
+                               wraps=poller.ChargerState.objects.bulk_update) as bu:
+            self.run_poll(status_items=[same])
+        updated = [r for call in bu.call_args_list for r in call.args[0]]
+        self.assertNotIn(row.pk, [r.pk for r in updated])
 
     def test_resubscribe_restarts_expiry(self):
         sub = HomeAlertSubscription.objects.create(user_key='ait:me', is_active=False,

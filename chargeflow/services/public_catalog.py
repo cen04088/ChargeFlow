@@ -69,8 +69,8 @@ def sync_items(items, now):
         first = rows[0]
         station_rows.append(PublicStation(
             stat_id=sid,
-            name=(first.get('statNm') or '')[:100],
-            address=(first.get('addr') or '')[:200],
+            name=(first.get('statNm') or '').strip()[:100],
+            address=(first.get('addr') or '').strip()[:200],
             latitude=round(_coord(first['lat']), 6),
             longitude=round(_coord(first['lng']), 6),
             operator=(first.get('busiNm') or '')[:50],

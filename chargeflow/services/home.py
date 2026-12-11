@@ -56,11 +56,18 @@ def complex_status(complex_, now):
     if not stat_ids:
         return None
     rows = [row for found in charger_rows_for(stat_ids).values() for row in found]
-    return station_status(rows, now)
+    status = station_status(rows, now)
+    if status is None:
+        return None
+    # 분모는 상태를 확인한 대수만 — 오래 보고하지 않은 충전기를 '꽉 참'에 섞지 않는다
+    judged = status['available'] + status['charging'] + status['offline']
+    return {**status, 'total': judged, 'unknown': len(rows) - judged}
 
 
 def deliverable(user_key):
-    return toss_notify.recipient_header(user_key) is not None
+    """토스 사용자이고, 알림 템플릿이 승인·설정돼 있어야 실제로 받을 수 있다."""
+    return (toss_notify.recipient_header(user_key) is not None
+            and toss_notify.is_configured('TOSS_TEMPLATE_HOME_CHARGE_DONE'))
 
 
 def _notify(complex_, now):
