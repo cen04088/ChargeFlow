@@ -37,6 +37,8 @@ interface NearbyMapProps {
   layoutKey?: string;
   /** 지도 위쪽에서 페이지 컨트롤(칩·토글)이 가리는 높이(px) — 그 자리의 핀은 점으로 줄인다 */
   topInset?: number;
+  /** 우리 단지 위치와 핀 글자 — 다른 핀보다 위에 검은 핀으로 그린다 */
+  home?: { lat: number; lng: number; label: string } | null;
 }
 
 const MAX_PINS = 30;
@@ -122,12 +124,14 @@ export function NearbyMap({
   onMapTap,
   layoutKey = "",
   topInset = 0,
+  home = null,
 }: NearbyMapProps) {
   const box = useRef<HTMLDivElement>(null);
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const map = useRef<any>(null);
   const pins = useRef<Map<number, any>>(new Map());
   const meOverlay = useRef<any>(null);
+  const homeOverlay = useRef<any>(null);
   /* eslint-enable @typescript-eslint/no-explicit-any */
   /** 핀 본체(.nearby-pin) — 오버레이 content는 좌표에 놓인 0×0 기준점이고 그 안에 든다 */
   const pinEls = useRef<Map<number, HTMLElement>>(new Map());
@@ -542,6 +546,35 @@ export function NearbyMap({
     // 좌표 값으로 비교한다(같은 값의 새 객체에는 다시 그리지 않는다)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, me?.lat, me?.lng]);
+
+  // 우리 단지 핀(검은색, 누를 수 없음 — 카드가 같은 정보를 보인다)
+  useEffect(() => {
+    const kakao = window.kakao;
+    if (!ready || !map.current || !kakao) return;
+    homeOverlay.current?.setMap(null);
+    homeOverlay.current = null;
+    if (!home) return;
+    const anchor = document.createElement("div");
+    anchor.className = "nearby-pin-anchor";
+    const el = document.createElement("div");
+    el.className = "nearby-pin nearby-pin--home";
+    el.setAttribute("aria-hidden", "true");
+    el.textContent = home.label;
+    anchor.appendChild(el);
+    const o = new kakao.maps.CustomOverlay({
+      position: new kakao.maps.LatLng(home.lat, home.lng),
+      content: anchor,
+      xAnchor: 0,
+      yAnchor: 0,
+      zIndex: 20,
+    });
+    o.setMap(map.current);
+    homeOverlay.current = o;
+    return () => {
+      o.setMap(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, home?.lat, home?.lng, home?.label]);
 
   // 강조 표시(핀을 다시 그린 뒤에도 유지). 강조한 핀은 늘 글자·맨 위 — 겹침을 다시 정한다
   useEffect(() => {

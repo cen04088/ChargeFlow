@@ -1004,6 +1004,7 @@ html body {
 
 .speed-dot {
   display: inline-block;
+  margin-right: 4px;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -2405,4 +2406,101 @@ html body {
   font-size: 15px;
   line-height: 1.55;
   word-break: keep-all;
+}
+
+/* 우리 단지 핀: 검은색, 다른 핀 위. 누르지 않는다(위 카드가 같은 정보를 보인다) */
+.nearby-pin--home {
+  --pin-color: #191f28;
+  cursor: default;
+  pointer-events: none;
+}
+
+/* 주변 지도 맨 위 우리 단지 카드 */
+.home-card {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 12px 12px 12px 16px;
+  border-radius: 18px;
+  pointer-events: auto;
+  word-break: keep-all;
+}
+
+.nearby-map-top:has(.home-card) {
+  flex-wrap: wrap;
+}
+
+.nearby-body > .home-card {
+  margin: 0 0 12px;
+  background: var(--canvas);
+}
+
+.home-card__text {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.home-card__name {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-card__name > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.home-card__time {
+  display: inline-block;
+  margin-left: 6px;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.home-card__count {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.home-card__count--open {
+  color: var(--state-available);
+}
+
+.home-card__btn {
+  flex: none;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--brand-primary);
+}
+
+.home-card__btn--on {
+  color: var(--brand-strong);
+  background: #e3edff;
+}
+
+.home-card__note {
+  flex: 0 1 9.5em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.4;
 }

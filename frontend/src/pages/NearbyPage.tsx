@@ -5,13 +5,19 @@ import {
   ChipItem,
   ListRow,
   Skeleton,
+  useDialog,
   useToast,
 } from "@toss/tds-mobile";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError, api } from "../api/client";
-import type { NearbyStation, NearbyStationsResponse } from "../api/types";
+import type {
+  HomeComplex,
+  NearbyStation,
+  NearbyStationsResponse,
+} from "../api/types";
+import { HomeComplexCard } from "../components/HomeComplexCard";
 import { ConnectorPicker } from "../components/ConnectorPicker";
 import { ErrorState } from "../components/ErrorState";
 import {
@@ -36,6 +42,7 @@ import {
   summaryText,
   type Region,
 } from "../lib/nearby";
+import { homePinText } from "../lib/home";
 import type { Place } from "../lib/placeSearch";
 import {
   MIN_POWER_OPTIONS,
@@ -87,8 +94,20 @@ export default function NearbyPage() {
   const [speed, saveSpeed] = useSpeed();
   const navigate = useNavigate();
   const location = useLocation();
-  const cameFromHighway =
-    (location.state as { from?: string } | null)?.from === "highway";
+  const navState = location.state as {
+    from?: string;
+    center?: { lat: number; lng: number };
+  } | null;
+  const cameFromHighway = navState?.from === "highway";
+  /** 우리 단지를 등록·고른 뒤 왔다 — 단지 중심으로 연다 */
+  const [homeCenter] = useState(() => {
+    const c = navState?.center;
+    return c && Number.isFinite(c.lat) && Number.isFinite(c.lng) ? c : null;
+  });
+  const { openConfirm } = useDialog();
+  /** 등록한 우리 단지(없으면 null) */
+  const [home, setHome] = useState<HomeComplex | null>(null);
+  const feedbackAsked = useRef(false);
 
   /** 지도 중심 — 내 위치를 받았거나 지역을 골랐을 때만 바뀐다 */
   const [center, setCenter] = useState<Point | null>(null);
@@ -275,6 +294,14 @@ export default function NearbyPage() {
   // 첫 진입: 지난번 위치가 있으면 그걸로 먼저 채우고, 현재 위치를 받는다
   useEffect(() => {
     logScreen("nearby");
+    if (homeCenter) {
+      // 단지 중심으로 찾는다. 위치는 받되(파란 점) 지도를 옮기지 않는다
+      void locate(false);
+      ++locSeq.current;
+      setRegionName("우리 단지");
+      searchFrom(homeCenter, "region", true);
+      return;
+    }
     const last = loadLastLocation();
     if (last) searchFrom(last, "last", true);
     void locate(false);
@@ -293,6 +320,52 @@ export default function NearbyPage() {
       void search(p);
     }
   }, [connector, minKw, speed, search]);
+
+  // 우리 단지: 처음과 60초마다 상태를 받는다(실패는 조용히 넘긴다 — 카드만 안 보인다)
+  const loadHome = useCallback(() => {
+    api.myHome().then(
+      (r) => setHome(r.complex),
+      () => {},
+    );
+  }, []);
+  useEffect(() => {
+    loadHome();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") loadHome();
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [loadHome]);
+
+  // 알림을 받은 뒤 처음 열면 "실제로 자리가 있었나요?"를 한 번 묻는다
+  const pendingId = home?.pending_feedback?.id ?? null;
+  useEffect(() => {
+    if (pendingId == null || feedbackAsked.current) return;
+    feedbackAsked.current = true;
+    void openConfirm({
+      title: "실제로 자리가 있었나요?",
+      description: "충전이 끝났다는 알림을 받았어요. 알려 주시면 알림을 더 정확하게 다듬을게요.",
+      confirmButton: "있었어요",
+      cancelButton: "없었어요",
+    }).then((hadSpot) => {
+      logClick("home_feedback", { had_spot: hadSpot ? 1 : 0 });
+      api.answerHomeFeedback(pendingId, hadSpot).catch(() => {});
+    });
+  }, [pendingId, openConfirm]);
+
+  const homeCard = home && (
+    <HomeComplexCard
+      home={home}
+      onChange={(notify) => setHome((h) => (h ? { ...h, notify } : h))}
+    />
+  );
+  const homePin =
+    home?.latitude && home.longitude
+      ? {
+          lat: Number(home.latitude),
+          lng: Number(home.longitude),
+          label: homePinText(home.status),
+        }
+      : null;
 
   // 화면이 보이는 동안 60초마다 조용히 새로 받는다
   useEffect(() => {
@@ -797,6 +870,7 @@ export default function NearbyPage() {
             bottomInset={mapLayout ? peekH : 0}
             layoutKey={mapLayout ? "sheet" : "stacked"}
             topInset={mapLayout && topRowH > 0 ? MAP_EDGE + topRowH : 0}
+            home={homePin}
             onSelect={(id) => {
               const s = stations.find((x) => x.id === id);
               if (s) openStation(s, "pin");
@@ -814,6 +888,7 @@ export default function NearbyPage() {
           {mapLayout ? (
             <>
               <div ref={setTopRowEl} className="nearby-map-top">
+                {homeCard}
                 {view.kind === "list" && (
                   <p className="nearby-chip glass">{summaryText(stations)}</p>
                 )}
@@ -904,6 +979,7 @@ export default function NearbyPage() {
 
       {!mapLayout && (
         <div key="stacked" className="nearby-body">
+          {view.kind !== "regions" && homeCard}
           {view.kind === "loading" && (
             <>
               <p className="nearby-progress" role="status">
