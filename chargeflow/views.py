@@ -703,6 +703,19 @@ class HomeNotifyView(UserScopedAPIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class HomeFeedbackView(UserScopedAPIView):
+    """알림 뒤 '실제로 자리가 있었나요?' 응답."""
+
+    def post(self, request):
+        body = request.data if isinstance(request.data, dict) else {}
+        fid, had_spot = body.get('id'), body.get('had_spot')
+        if type(fid) is not int or type(had_spot) is not bool:
+            return Response({'detail': '잘못된 요청이에요.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not home_alerts.answer_feedback(self.user_key, fid, had_spot, timezone.now()):
+            return Response({'detail': '응답할 알림을 찾지 못했어요.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
 def index_view(request):
     """구버전 웹 화면 (앱인토스 번들 전환 전까지 유지)"""
     kakao_key = getattr(settings, 'KAKAO_JS_KEY', '') or getattr(settings, 'KAKAO_API_KEY', '')

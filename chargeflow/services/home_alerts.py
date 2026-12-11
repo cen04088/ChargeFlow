@@ -7,10 +7,11 @@
 """
 from datetime import timedelta
 
-from chargeflow.models import ChargerState, HomeAlertSubscription, HomeComplex, PublicStation
+from chargeflow.models import ChargerState, HomeAlertFeedback, HomeAlertSubscription, HomeComplex, PublicStation
 from chargeflow.services import toss_notify
 
 HOME_SUBSCRIPTION_TTL = timedelta(hours=12)
+FEEDBACK_WINDOW = timedelta(hours=24)  # 이 안에 받은 알림만 응답을 묻는다
 _CHARGING, _AVAILABLE = '3', '2'
 
 
@@ -77,7 +78,26 @@ def notify_completed(before, now, stdout):
 
 
 def on_sent(sub, complex_, now):
-    """발송에 성공한 뒤의 기록 (응답 묻기는 다음 작업에서)."""
+    """발송에 성공하면 '실제로 자리가 있었나요?'를 물을 기록을 남긴다."""
+    HomeAlertFeedback.objects.create(user_key=sub.user_key, address=complex_.address, notified_at=now)
+
+
+def pending_feedback(user_key, now):
+    fb = (HomeAlertFeedback.objects
+          .filter(user_key=user_key, answered_at__isnull=True, notified_at__gte=now - FEEDBACK_WINDOW)
+          .order_by('-notified_at').first())
+    return {'id': fb.id, 'notified_at': fb.notified_at.isoformat()} if fb else None
+
+
+def answer_feedback(user_key, feedback_id, had_spot, now):
+    """False: 그 사용자의 기록이 아님. 이미 답한 기록은 덮어쓰지 않는다."""
+    fb = HomeAlertFeedback.objects.filter(user_key=user_key, pk=feedback_id).first()
+    if fb is None:
+        return False
+    if fb.answered_at is None:
+        fb.had_spot, fb.answered_at = had_spot, now
+        fb.save(update_fields=['had_spot', 'answered_at'])
+    return True
 
 
 def subscribe(user_key, now):

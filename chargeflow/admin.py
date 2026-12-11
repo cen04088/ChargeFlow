@@ -85,3 +85,24 @@ class CongestionNotifySubscriptionAdmin(admin.ModelAdmin):
 @admin.register(PollerStatus)
 class PollerStatusAdmin(admin.ModelAdmin):
     list_display = ['key', 'last_status_at', 'last_baseline_at', 'updated_at']
+
+
+from .models import HomeAlertFeedback, HomeAlertSubscription, HomeComplex  # noqa: E402
+
+
+@admin.register(HomeComplex)
+class HomeComplexAdmin(admin.ModelAdmin):
+    list_display  = ['user_key', 'name', 'address', 'consented_at']
+    search_fields = ['name', 'address']
+
+
+@admin.register(HomeAlertSubscription)
+class HomeAlertSubscriptionAdmin(admin.ModelAdmin):
+    list_display = ['user_key', 'is_active', 'subscribed_at', 'notified_at']
+    list_filter  = ['is_active']
+
+
+@admin.register(HomeAlertFeedback)
+class HomeAlertFeedbackAdmin(admin.ModelAdmin):
+    list_display = ['user_key', 'address', 'notified_at', 'had_spot', 'answered_at']
+    list_filter  = ['had_spot']

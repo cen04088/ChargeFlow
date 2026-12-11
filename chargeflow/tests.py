@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from chargeflow.management.commands import poll_charger_status as poller
 from chargeflow.models import (
     ChargerState, ChargerStatusLog, CongestionNotifySubscription, Highway, HighwayNode, HomeComplex,
-    HighwayNodeCharger, HomeAlertSubscription, PollerStatus, PublicStation, StationCongestion, UserRoute,
+    HighwayNodeCharger, HomeAlertFeedback, HomeAlertSubscription, PollerStatus, PublicStation, StationCongestion, UserRoute,
 )
 from chargeflow.services import ev_api, home_alerts
 from chargeflow.services.congestion import compute_level, recompute_all
@@ -1040,3 +1040,39 @@ class HomeAlertTests(Fixture):
         HomeAlertSubscription.objects.create(user_key='ait:me')
         APIClient(HTTP_X_ANON_KEY='me').delete('/api/v1/me/home/')
         self.assertFalse(HomeAlertSubscription.objects.exists())
+
+    def test_sent_alert_creates_pending_feedback_and_answer_clears_it(self):
+        HomeAlertSubscription.objects.create(user_key='ait:me')
+        with self.patch_send(return_value=True):
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        client = APIClient(HTTP_X_ANON_KEY='me')
+        pending = client.get('/api/v1/me/home/').json()['complex']['pending_feedback']
+        self.assertIsNotNone(pending)
+        r = client.post('/api/v1/me/home/feedback/', {'id': pending['id'], 'had_spot': False}, format='json')
+        self.assertEqual(r.status_code, 204)
+        self.assertIsNone(client.get('/api/v1/me/home/').json()['complex']['pending_feedback'])
+        fb = HomeAlertFeedback.objects.get()
+        self.assertEqual((fb.had_spot, fb.address), (False, self.ADDR))
+        # 다시 답해도 덮어쓰지 않는다
+        client.post('/api/v1/me/home/feedback/', {'id': pending['id'], 'had_spot': True}, format='json')
+        self.assertIs(HomeAlertFeedback.objects.get().had_spot, False)
+
+    def test_failed_send_creates_no_feedback(self):
+        HomeAlertSubscription.objects.create(user_key='ait:me')
+        with self.patch_send(return_value=False):
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        self.assertFalse(HomeAlertFeedback.objects.exists())
+
+    def test_feedback_rules(self):
+        fb = HomeAlertFeedback.objects.create(user_key='ait:other', address=self.ADDR,
+                                              notified_at=timezone.now())
+        client = APIClient(HTTP_X_ANON_KEY='me')
+        self.assertEqual(client.post('/api/v1/me/home/feedback/', {'id': fb.id, 'had_spot': True},
+                                     format='json').status_code, 404)
+        self.assertEqual(client.post('/api/v1/me/home/feedback/', {'id': fb.id, 'had_spot': 'yes'},
+                                     format='json').status_code, 400)
+        old = HomeAlertFeedback.objects.create(user_key='ait:me', address=self.ADDR,
+                                               notified_at=timezone.now() - timedelta(hours=25))
+        self.assertIsNone(client.get('/api/v1/me/home/').json()['complex']['pending_feedback'])
+        client.delete('/api/v1/me/home/')
+        self.assertFalse(HomeAlertFeedback.objects.filter(pk=old.pk).exists())

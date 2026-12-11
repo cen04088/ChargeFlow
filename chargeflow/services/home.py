@@ -3,7 +3,7 @@ from collections import OrderedDict
 
 from django.db.models import Q
 
-from chargeflow.models import HomeAlertSubscription, HomeComplex, PublicStation
+from chargeflow.models import HomeAlertFeedback, HomeAlertSubscription, HomeComplex, PublicStation
 from chargeflow.services import home_alerts, toss_notify
 from chargeflow.services.nearby import charger_rows_for, station_status
 
@@ -68,10 +68,6 @@ def _notify(complex_, now):
             'deliverable': deliverable(complex_.user_key)}
 
 
-def _pending_feedback(complex_, now):
-    return None
-
-
 def serialize_home(complex_, now):
     if complex_ is None:
         return {'complex': None}
@@ -84,7 +80,7 @@ def serialize_home(complex_, now):
         'longitude': str(first.longitude) if first else None,
         'status': complex_status(complex_, now),
         'notify': _notify(complex_, now),
-        'pending_feedback': _pending_feedback(complex_, now),
+        'pending_feedback': home_alerts.pending_feedback(complex_.user_key, now),
     }}
 
 
@@ -103,4 +99,5 @@ def register(user_key, address, now):
 def unregister(user_key):
     """등록과 함께 알림 신청·응답 기록까지 지운다."""
     HomeAlertSubscription.objects.filter(user_key=user_key).delete()
+    HomeAlertFeedback.objects.filter(user_key=user_key).delete()
     HomeComplex.objects.filter(user_key=user_key).delete()

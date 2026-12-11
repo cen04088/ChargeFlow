@@ -406,3 +406,21 @@ class HomeAlertSubscription(models.Model):
 
     def __str__(self):
         return f'{self.user_key} [{"활성" if self.is_active else "완료/해지"}]'
+
+
+class HomeAlertFeedback(models.Model):
+    """알림 뒤 '실제로 자리가 있었나요?' 응답 — 알림 규칙을 다듬는 데 쓴다."""
+
+    user_key    = models.CharField(max_length=128, db_index=True)
+    address     = models.CharField(max_length=200)
+    notified_at = models.DateTimeField()
+    had_spot    = models.BooleanField(null=True, blank=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name        = '우리 단지 알림 응답'
+        verbose_name_plural = '우리 단지 알림 응답 목록'
+        ordering            = ['-notified_at']
+
+    def __str__(self):
+        return f'{self.user_key} {self.notified_at:%m-%d %H:%M} → {self.had_spot}'
