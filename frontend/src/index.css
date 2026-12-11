@@ -2345,3 +2345,64 @@ html body {
   opacity: 0.65;
   cursor: default;
 }
+
+/* ── 우리 단지 화면 ──────────────────────────── */
+.home-page {
+  padding: 8px var(--gutter) 34px;
+}
+
+.home-current {
+  margin-bottom: 28px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--canvas);
+  word-break: keep-all;
+}
+
+.home-current__label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.home-current__name {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.home-current__addr {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.home-current__actions {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.home-search__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.home-search__desc {
+  margin: 6px 0 14px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.home-search__privacy {
+  margin: 20px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+  word-break: keep-all;
+}

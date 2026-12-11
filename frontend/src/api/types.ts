@@ -209,3 +209,40 @@ export interface NearbyStationsResponse {
   /** 결과가 비었을 때만 의미: 서버가 충전 상태 정보를 받지 못하고 있다 */
   feed_stale: boolean;
 }
+
+/** 우리 단지 찾기 결과 한 줄 — 같은 주소의 공동주택 충전소 묶음 */
+export interface ComplexCandidate {
+  address: string;
+  name: string;
+  latitude: string;
+  longitude: string;
+  stat_ids: string[];
+  station_count: number;
+  charger_count: number;
+  slow_count: number;
+}
+
+export interface HomeStatus {
+  available: number;
+  charging: number;
+  offline: number;
+  total: number;
+  state: NearbyState;
+  checked_at: string;
+}
+
+export interface HomeComplex {
+  address: string;
+  name: string;
+  /** 단지 충전소가 목록에서 사라졌으면 null */
+  latitude: string | null;
+  longitude: string | null;
+  /** 상태를 판정할 수 없으면(모두 오래됨 등) null */
+  status: HomeStatus | null;
+  notify: { active: boolean; deliverable: boolean };
+  pending_feedback: { id: number; notified_at: string } | null;
+}
+
+export interface HomeResponse {
+  complex: HomeComplex | null;
+}

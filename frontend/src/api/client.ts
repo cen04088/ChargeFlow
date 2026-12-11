@@ -2,9 +2,11 @@ import { roundCoord } from "../lib/nearby";
 import { getAnonKey } from "../lib/toss";
 import type {
   BypassResponse,
+  ComplexCandidate,
   Connector,
   Direction,
   Highway,
+  HomeResponse,
   NearbyResponse,
   NearbyStationsResponse,
   NodeListResponse,
@@ -115,6 +117,21 @@ export const api = {
       "GET",
       `/nodes/${raId}/bypass-stations/?max_minutes=${maxMinutes}`,
     ),
+
+  searchComplexes: (q: string) =>
+    request<{ complexes: ComplexCandidate[] }>(
+      "GET",
+      `/complexes/search/?q=${encodeURIComponent(q.trim())}`,
+    ),
+  myHome: () => request<HomeResponse>("GET", "/me/home/"),
+  registerHome: (address: string) =>
+    request<HomeResponse>("PUT", "/me/home/", { address, consent: true }),
+  deleteHome: () => request<void>("DELETE", "/me/home/"),
+  subscribeHome: () =>
+    request<{ active: boolean; deliverable: boolean }>("POST", "/me/home/notify/"),
+  unsubscribeHome: () => request<void>("DELETE", "/me/home/notify/"),
+  answerHomeFeedback: (id: number, hadSpot: boolean) =>
+    request<void>("POST", "/me/home/feedback/", { id, had_spot: hadSpot }),
 
   myRoutes: () => request<UserRoutesResponse>("GET", "/me/routes/"),
   recordVisit: (raId: number) =>
