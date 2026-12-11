@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from .models import (
     ChargerState, ChargingStation, CongestionNotifySubscription, Highway,
-    HighwayNode, HighwayNodeCharger, NodeStationMapping, StationCongestion, UserRoute, UserSetting,
+    HighwayNode, HighwayNodeCharger, HomeComplex, NodeStationMapping, StationCongestion, UserRoute, UserSetting,
 )
 from .serializers import ChargingStationSerializer, HighwayNodeSerializer, HighwaySerializer
 from .services import home, toss_notify
@@ -659,6 +659,34 @@ class ComplexSearchView(APIView):
 
     def get(self, request):
         return Response({'complexes': home.search_complexes(request.query_params.get('q'))})
+
+
+# ──────────────────────────────────────────────
+# GET/PUT/DELETE /api/v1/me/home/
+# ──────────────────────────────────────────────
+class HomeView(UserScopedAPIView):
+    """우리 단지 등록·조회·삭제. 등록은 저장 동의(consent: true)가 있어야 한다."""
+
+    def get(self, request):
+        complex_ = HomeComplex.objects.filter(user_key=self.user_key).first()
+        return Response(home.serialize_home(complex_, timezone.now()))
+
+    def put(self, request):
+        body = request.data if isinstance(request.data, dict) else {}
+        if body.get('consent') is not True:
+            return Response({'detail': '동의가 필요해요.'}, status=status.HTTP_400_BAD_REQUEST)
+        address = body.get('address')
+        if not isinstance(address, str) or not address.strip():
+            return Response({'detail': '단지를 다시 골라 주세요.'}, status=status.HTTP_400_BAD_REQUEST)
+        now = timezone.now()
+        complex_ = home.register(self.user_key, address.strip(), now)
+        if complex_ is None:
+            return Response({'detail': '단지를 찾지 못했어요.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(home.serialize_home(complex_, now))
+
+    def delete(self, request):
+        home.unregister(self.user_key)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 def index_view(request):

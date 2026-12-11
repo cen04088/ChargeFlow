@@ -11,7 +11,7 @@ from rest_framework.test import APIClient
 
 from chargeflow.management.commands import poll_charger_status as poller
 from chargeflow.models import (
-    ChargerState, ChargerStatusLog, CongestionNotifySubscription, Highway, HighwayNode,
+    ChargerState, ChargerStatusLog, CongestionNotifySubscription, Highway, HighwayNode, HomeComplex,
     HighwayNodeCharger, PollerStatus, PublicStation, StationCongestion, UserRoute,
 )
 from chargeflow.services import ev_api
@@ -906,3 +906,55 @@ class HomeComplexTests(TestCase):
         for q in ('운', '   ', '', None):
             with self.assertNumQueries(0):
                 self.assertEqual(search_complexes(q), [])
+
+    def test_register_requires_consent(self):
+        r = self.client.put('/api/v1/me/home/', {'address': self.ADDR}, format='json')
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(r.json(), {'detail': '동의가 필요해요.'})
+        self.assertEqual(self.register(consent='yes').status_code, 400)
+
+    def test_register_unknown_address_is_404(self):
+        self.assertEqual(self.register(address='경기 파주시 운정로 9').status_code, 404)  # 공동주택 아님
+
+    def test_no_registration_is_null(self):
+        self.assertEqual(self.client.get('/api/v1/me/home/').json(), {'complex': None})
+
+    def test_register_then_status_counts_all_chargers(self):
+        now = timezone.now()
+        ChargerState.objects.create(stat_id='AP1', charger_id='01', stat='2', output_kw=7, stat_updated_at=now)
+        ChargerState.objects.create(stat_id='AP2', charger_id='01', stat='3', output_kw=7, stat_updated_at=now)
+        r = self.register()
+        self.assertEqual(r.status_code, 200)
+        c = self.client.get('/api/v1/me/home/').json()['complex']
+        self.assertEqual((c['name'], c['address'], c['latitude']), ('운정 OO아파트', self.ADDR, '37.710000'))
+        self.assertEqual((c['status']['available'], c['status']['charging'], c['status']['total']), (1, 1, 2))
+        self.assertEqual(c['notify'], {'active': False, 'deliverable': False})
+        self.assertIsNone(c['pending_feedback'])
+
+    def test_register_twice_overwrites(self):
+        self.register()
+        self.register()
+        self.assertEqual(HomeComplex.objects.count(), 1)
+
+    def test_all_stale_status_is_null(self):
+        old = timezone.now() - timedelta(hours=25)
+        ChargerState.objects.create(stat_id='AP1', charger_id='01', stat='2', output_kw=7, stat_updated_at=old)
+        self.register()
+        self.assertIsNone(self.client.get('/api/v1/me/home/').json()['complex']['status'])
+
+    def test_deactivated_stations_give_null_status_not_error(self):
+        self.register()
+        PublicStation.objects.filter(kind='H0').update(is_active=False)
+        r = self.client.get('/api/v1/me/home/')
+        self.assertEqual(r.status_code, 200)
+        self.assertIsNone(r.json()['complex']['status'])
+
+    def test_delete_removes_registration(self):
+        self.register()
+        self.assertEqual(self.client.delete('/api/v1/me/home/').status_code, 204)
+        self.assertIsNone(self.client.get('/api/v1/me/home/').json()['complex'])
+        self.assertFalse(HomeComplex.objects.exists())
+
+    def test_toss_user_is_deliverable(self):
+        client = APIClient(HTTP_X_ANON_KEY='me')
+        self.assertIs(self.register(client).json()['complex']['notify']['deliverable'], True)

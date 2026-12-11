@@ -3,7 +3,9 @@ from collections import OrderedDict
 
 from django.db.models import Q
 
-from chargeflow.models import PublicStation
+from chargeflow.models import HomeComplex, PublicStation
+from chargeflow.services import toss_notify
+from chargeflow.services.nearby import charger_rows_for, station_status
 
 MIN_QUERY = 2
 MAX_STATIONS_SCANNED = 300
@@ -45,3 +47,53 @@ def search_complexes(q, limit=20):
     for st in rows:
         groups.setdefault(st.address, []).append(st)
     return [_group(stations) for stations in list(groups.values())[:limit]]
+
+
+def complex_status(complex_, now):
+    """단지의 활성 공동주택 충전소에 속한 모든 충전기로 빈 대수를 센다.
+    충전소가 없거나 상태가 모두 오래돼 판정할 수 없으면 None."""
+    stat_ids = [st.stat_id for st in stations_for_address(complex_.address)]
+    if not stat_ids:
+        return None
+    rows = [row for found in charger_rows_for(stat_ids).values() for row in found]
+    return station_status(rows, now)
+
+
+def _notify(complex_):
+    return {'active': False, 'deliverable': toss_notify.recipient_header(complex_.user_key) is not None}
+
+
+def _pending_feedback(complex_, now):
+    return None
+
+
+def serialize_home(complex_, now):
+    if complex_ is None:
+        return {'complex': None}
+    stations = stations_for_address(complex_.address)
+    first = stations[0] if stations else None
+    return {'complex': {
+        'address': complex_.address,
+        'name': complex_.name,
+        'latitude': str(first.latitude) if first else None,
+        'longitude': str(first.longitude) if first else None,
+        'status': complex_status(complex_, now),
+        'notify': _notify(complex_),
+        'pending_feedback': _pending_feedback(complex_, now),
+    }}
+
+
+def register(user_key, address, now):
+    """주소의 공동주택 충전소를 우리 단지로 등록(있으면 덮어씀). 충전소가 없으면 None."""
+    stations = stations_for_address(address)
+    if not stations:
+        return None
+    complex_, _ = HomeComplex.objects.update_or_create(
+        user_key=user_key,
+        defaults={'address': address, 'name': _group(stations)['name'], 'consented_at': now},
+    )
+    return complex_
+
+
+def unregister(user_key):
+    HomeComplex.objects.filter(user_key=user_key).delete()
