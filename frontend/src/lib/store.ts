@@ -156,16 +156,16 @@ export const SPEED_OPTIONS: { value: Speed; label: string }[] = [
 
 const SPEED_KEY = "nearby:speed";
 
-/** 저장된 값을 읽는다. 없거나 깨졌으면 전체 */
+/** 저장된 값을 읽는다. 없거나 깨졌으면 급속 — 이전부터 쓰던 사람의 첫 화면이 바뀌지 않게 */
 export function parseSpeed(raw: string | null): Speed {
-  return raw === "fast" || raw === "slow" ? raw : "all";
+  return raw === "all" || raw === "slow" ? raw : "fast";
 }
 
 let speed: Speed = (() => {
   try {
     return parseSpeed(localStorage.getItem(SPEED_KEY));
   } catch {
-    return "all";
+    return "fast";
   }
 })();
 const speedListeners = new Set<() => void>();

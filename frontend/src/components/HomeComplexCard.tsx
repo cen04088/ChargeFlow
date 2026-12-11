@@ -1,14 +1,15 @@
-import { useToast } from "@toss/tds-mobile";
+import { Button, useToast } from "@toss/tds-mobile";
 import { useState } from "react";
 
 import { api } from "../api/client";
 import type { HomeComplex } from "../api/types";
-import { homeCountText, notifyButtonState } from "../lib/home";
+import { chargerSlots, notifyButtonState } from "../lib/home";
 import { checkedText } from "../lib/nearby";
 import { logClick } from "../lib/toss";
+import { ChargerSlots } from "./ChargerSlots";
 
 /**
- * 주변 지도 위 맨 위에 얹는 우리 단지 카드: 이름·확인 시각, 빈 대수, 충전 완료 알림 버튼.
+ * 우리 단지 화면의 현황: 빈 대수(큰 숫자), 충전기 한 대당 칸 하나, 충전 완료 알림 버튼.
  * 알림 문구는 "충전이 완료된 곳이 있어요" — 자리가 비었다고 단정하지 않는다.
  */
 export function HomeComplexCard({
@@ -21,7 +22,9 @@ export function HomeComplexCard({
   const { openToast } = useToast();
   const [busy, setBusy] = useState(false);
   const state = notifyButtonState(home.notify);
-  const checked = home.status ? checkedText(home.status.checked_at, Date.now()) : "";
+  const status = home.status;
+  const checked = status ? checkedText(status.checked_at, Date.now()) : "";
+  const { slots, more } = chargerSlots(status);
 
   const toggle = async () => {
     if (busy) return;
@@ -44,45 +47,50 @@ export function HomeComplexCard({
     }
   };
 
+  const meta = [
+    status?.charging ? `충전 중 ${status.charging}대` : "",
+    status?.unknown ? `확인 안 됨 ${status.unknown}대` : "",
+    checked,
+  ].filter(Boolean);
+
   return (
-    <section className="home-card glass" aria-label="우리 단지">
-      <div className="home-card__text">
-        <p className="home-card__name">
-          <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path
-              d="M3 9 10 3l7 6v7.5a1 1 0 0 1-1 1h-3.5V12h-5v5.5H4a1 1 0 0 1-1-1V9Z"
-              fill="currentColor"
-            />
-          </svg>
-          <span>{home.name}</span>
+    <section className="home-card" aria-label="우리 단지 현황">
+      {status ? (
+        <p className="home-card__count">
+          <strong
+            className={
+              status.available > 0
+                ? "home-card__big home-card__big--open"
+                : "home-card__big"
+            }
+          >
+            {status.available}
+          </strong>
+          <span className="home-card__of">/ {status.total}대 비어 있음</span>
         </p>
-        <p
-          className={
-            home.status && home.status.available > 0
-              ? "home-card__count home-card__count--open"
-              : "home-card__count"
-          }
-        >
-          {homeCountText(home.status)}
-          {checked && <span className="home-card__time">{checked}</span>}
+      ) : (
+        <p className="home-card__count">
+          <span className="home-card__of">상태 확인 필요</span>
         </p>
-      </div>
+      )}
+
+      <ChargerSlots slots={slots} more={more} />
+
+      {meta.length > 0 && <p className="home-card__meta">{meta.join(" · ")}</p>}
+
       {state === "toss-only" ? (
         <p className="home-card__note">토스 앱에서만 알림을 받을 수 있어요</p>
       ) : (
-        <button
-          type="button"
-          className={
-            state === "subscribed"
-              ? "home-card__btn home-card__btn--on press"
-              : "home-card__btn press"
-          }
+        <Button
+          size="large"
+          display="block"
+          variant={state === "subscribed" ? "weak" : "fill"}
           aria-pressed={state === "subscribed"}
-          aria-busy={busy}
+          loading={busy}
           onClick={() => void toggle()}
         >
-          {state === "subscribed" ? "알림 신청됨" : "충전 끝나면 알림"}
-        </button>
+          {state === "subscribed" ? "알림 신청됨 · 끄기" : "충전 끝나면 알림 받기"}
+        </Button>
       )}
     </section>
   );

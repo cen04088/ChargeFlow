@@ -5,7 +5,6 @@ import {
   ChipItem,
   ListRow,
   Skeleton,
-  useDialog,
   useToast,
 } from "@toss/tds-mobile";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -17,7 +16,6 @@ import type {
   NearbyStation,
   NearbyStationsResponse,
 } from "../api/types";
-import { HomeComplexCard } from "../components/HomeComplexCard";
 import { ConnectorPicker } from "../components/ConnectorPicker";
 import { ErrorState } from "../components/ErrorState";
 import {
@@ -104,10 +102,8 @@ export default function NearbyPage() {
     const c = navState?.center;
     return c && Number.isFinite(c.lat) && Number.isFinite(c.lng) ? c : null;
   });
-  const { openConfirm } = useDialog();
   /** 등록한 우리 단지(없으면 null) */
   const [home, setHome] = useState<HomeComplex | null>(null);
-  const feedbackAsked = useRef(false);
 
   /** 지도 중심 — 내 위치를 받았거나 지역을 골랐을 때만 바뀐다 */
   const [center, setCenter] = useState<Point | null>(null);
@@ -336,28 +332,6 @@ export default function NearbyPage() {
     return () => clearInterval(timer);
   }, [loadHome]);
 
-  // 알림을 받은 뒤 처음 열면 "실제로 자리가 있었나요?"를 한 번 묻는다
-  const pendingId = home?.pending_feedback?.id ?? null;
-  useEffect(() => {
-    if (pendingId == null || feedbackAsked.current) return;
-    feedbackAsked.current = true;
-    void openConfirm({
-      title: "실제로 자리가 있었나요?",
-      description: "충전이 끝났다는 알림을 받았어요. 알려 주시면 알림을 더 정확하게 다듬을게요.",
-      confirmButton: "있었어요",
-      cancelButton: "없었어요",
-    }).then((hadSpot) => {
-      logClick("home_feedback", { had_spot: hadSpot ? 1 : 0 });
-      api.answerHomeFeedback(pendingId, hadSpot).catch(() => {});
-    });
-  }, [pendingId, openConfirm]);
-
-  const homeCard = home && (
-    <HomeComplexCard
-      home={home}
-      onChange={(notify) => setHome((h) => (h ? { ...h, notify } : h))}
-    />
-  );
   const homePin =
     home?.latitude && home.longitude
       ? {
@@ -663,29 +637,18 @@ export default function NearbyPage() {
   /** 접힌 시트에 보이는 줄: 가장 가까운 빈 곳, 또는 지금 상태의 안내 제목 */
   const peekBody =
     peek.kind === "station" ? (
+      // 가까운 곳은 지도 핀으로 보이니 접힌 시트에는 목록 버튼만 둔다
       <div className="nearby-peek">
-        <p className="nearby-peek__label">{peek.label}</p>
-        <div
-          className={
-            liveSheet?.id === peek.station.id
-              ? "nearby-peek__row row-focused"
-              : "nearby-peek__row"
-          }
-        >
-          {stationRow(peek.station)}
+        <div className="nearby-peek__action">
+          <Button
+            size="large"
+            variant="weak"
+            display="full"
+            onClick={openListFromButton}
+          >
+            {`빈 곳 ${peek.more + 1}곳 목록 보기`}
+          </Button>
         </div>
-        {peek.more > 0 && (
-          <div className="nearby-peek__action">
-            <Button
-              size="large"
-              variant="weak"
-              display="full"
-              onClick={openListFromButton}
-            >
-              {`${peek.more}곳 더 보기`}
-            </Button>
-          </div>
-        )}
       </div>
     ) : (
       <div className="nearby-peek">
@@ -739,7 +702,41 @@ export default function NearbyPage() {
     here: moved != null,
     buttonH: meBtnH || hereBtnH || MAP_BUTTON_MIN_H,
     gap: FLOAT_GAP,
+    sideBySide: true,
   });
+
+  /** 속도 칩(전체 · 급속 · 완속): 지도 화면에서는 지도 위 줄, 쌓인 화면에서는 탭 아래 */
+  const speedChips = (
+    <Chip
+      kind="select"
+      size="medium"
+      margin="none"
+      className="touch-chips"
+      aria-label="충전 속도"
+    >
+      {SPEED_OPTIONS.map((o) => (
+        <ChipItem
+          key={o.value}
+          selected={o.value === speed}
+          left={
+            o.value === "all" ? undefined : (
+              <span
+                className={`speed-dot speed-dot--${o.value}`}
+                aria-hidden="true"
+              />
+            )
+          }
+          onClick={() => {
+            if (o.value === speed) return;
+            logClick("nearby_speed_pick", { speed: o.value });
+            saveSpeed(o.value);
+          }}
+        >
+          {o.label}
+        </ChipItem>
+      ))}
+    </Chip>
+  );
 
   return (
     <main className={mapLayout ? "page page--map" : "page"}>
@@ -820,35 +817,7 @@ export default function NearbyPage() {
             </svg>
           </button>
         </div>
-        <Chip
-          kind="select"
-          size="medium"
-          margin="none"
-          className="touch-chips speed-chips"
-          aria-label="충전 속도"
-        >
-          {SPEED_OPTIONS.map((o) => (
-            <ChipItem
-              key={o.value}
-              selected={o.value === speed}
-              left={
-                o.value === "all" ? undefined : (
-                  <span
-                    className={`speed-dot speed-dot--${o.value}`}
-                    aria-hidden="true"
-                  />
-                )
-              }
-              onClick={() => {
-                if (o.value === speed) return;
-                logClick("nearby_speed_pick", { speed: o.value });
-                saveSpeed(o.value);
-              }}
-            >
-              {o.label}
-            </ChipItem>
-          ))}
-        </Chip>
+        {!mapLayout && <div className="speed-chips">{speedChips}</div>}
       </div>
 
       {/* 지도는 큰 화면(시트)과 낮은 화면(쌓인 배치)에서 같은 자리에 두어 다시 만들지 않는다 */}
@@ -888,7 +857,7 @@ export default function NearbyPage() {
           {mapLayout ? (
             <>
               <div ref={setTopRowEl} className="nearby-map-top">
-                {homeCard}
+                <div className="speed-chips speed-chips--map glass">{speedChips}</div>
                 {view.kind === "list" && (
                   <p className="nearby-chip glass">{summaryText(stations)}</p>
                 )}
@@ -898,7 +867,7 @@ export default function NearbyPage() {
                   (펼친 시트에는 가려져도 된다) */}
               <div
                 ref={setFloatEl}
-                className="nearby-map-float"
+                className="nearby-map-float nearby-map-float--row"
                 style={{
                   top: MAP_EDGE + topRowH + FLOAT_GAP,
                   bottom: peekH + MAP_EDGE,
@@ -979,7 +948,6 @@ export default function NearbyPage() {
 
       {!mapLayout && (
         <div key="stacked" className="nearby-body">
-          {view.kind !== "regions" && homeCard}
           {view.kind === "loading" && (
             <>
               <p className="nearby-progress" role="status">

@@ -868,8 +868,9 @@ function RouteView({ code }: { code: string }) {
               <div className="strip-head">
                 <div className="strip-head__text">
                   <h2 id="highway-list-title">{title}</h2>
+                  {/* 방향과 내 위치 버튼을 한 줄에. 위치가 없으면(시간 초과·권한 없음) 여기서 다시 받는다 */}
+                  <div className="strip-head__meta">
                   <p>{dirLabel} · 가는 순서</p>
-                  {/* 위치가 없으면(시간 초과·권한 없음) 여기서 다시 받는다. 있으면 다시 재기 */}
                   <button
                     type="button"
                     className={`strip-locate${me ? " strip-locate--quiet" : ""}`}
@@ -877,8 +878,9 @@ function RouteView({ code }: { code: string }) {
                     aria-disabled={locating}
                     onClick={() => void locate(true)}
                   >
-                    {me ? "내 위치 새로 고침" : "내 위치로 보기"}
+                    {me ? "위치 새로 고침" : "내 위치로 보기"}
                   </button>
+                  </div>
                 </div>
                 {!mapFailed && path.length >= 2 && (
                   <RouteMiniMap path={path} me={miniMe} onClick={openMap} />

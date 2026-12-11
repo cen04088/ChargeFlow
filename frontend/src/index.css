@@ -1256,6 +1256,16 @@ html body {
   pointer-events: none;
 }
 
+/* 주변 화면: 찾기는 왼쪽 아래, 내 위치는 오른쪽 아래 */
+.nearby-map-float--row {
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.nearby-map-float--row .nearby-map-btn--me {
+  margin-left: auto;
+}
+
 .nearby-map-float .nearby-map-btn {
   position: static;
   flex: none;
@@ -2086,14 +2096,27 @@ html body {
   font-size: 22px;
   font-weight: 700;
   line-height: 1.35;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.01em;
 }
 
-.strip-head p {
-  margin: 2px 0 0;
+.strip-head__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+}
+
+.strip-head__meta p {
+  margin: 0;
   color: var(--muted);
   font-size: 15px;
   line-height: 1.4;
+}
+
+.strip-head__meta p::after {
+  content: "·";
+  margin-left: 8px;
+  color: #b0b8c1;
 }
 
 /* 작은 지도 창(누르면 지도 보기) */
@@ -2134,6 +2157,9 @@ html body {
 
 .strip {
   --strip-x: 74px;
+  /* 목록의 도로 띠는 차분한 아스팔트색 — 색은 휴게소 상태 고리가 맡는다(지도 위 노선은 주황 그대로) */
+  --road: #e5e8eb;
+  --road-edge: #d1d6db;
   margin: 0 0 8px;
   padding: 0;
   list-style: none;
@@ -2292,7 +2318,12 @@ html body {
 }
 
 .strip-ra__sub {
-  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  margin-top: 4px;
   color: var(--muted);
   font-size: 15px;
   line-height: 1.35;
@@ -2325,7 +2356,7 @@ html body {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  margin: 0 0 -8px;
+  margin: 0;
   padding: 0;
   border: 0;
   background: none;
@@ -2353,36 +2384,43 @@ html body {
 }
 
 .home-current {
-  margin-bottom: 28px;
-  padding: 20px;
-  border-radius: 20px;
-  background: var(--canvas);
-  word-break: keep-all;
-}
-
-.home-current__label {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
+  margin: 0 0 32px;
 }
 
 .home-current__name {
-  margin: 4px 0 0;
+  margin: 0;
   color: var(--ink);
-  font-size: 20px;
+  font-size: 22px;
   font-weight: 700;
+  line-height: 1.35;
+  word-break: keep-all;
+  text-wrap: balance;
 }
 
 .home-current__addr {
   margin: 4px 0 0;
   color: var(--muted);
   font-size: 15px;
+  word-break: keep-all;
 }
 
 .home-current__actions {
   display: grid;
-  gap: 8px;
-  margin-top: 16px;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+/* 지우기는 되돌리기 어려운 동작이라 큰 버튼 대신 조용한 글자 버튼 */
+.home-current__remove {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
 }
 
 .home-search__title {
@@ -2417,90 +2455,96 @@ html body {
 
 /* 주변 지도 맨 위 우리 단지 카드 */
 .home-card {
-  display: flex;
-  flex: 1 1 100%;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-  padding: 12px 12px 12px 16px;
-  border-radius: 18px;
-  pointer-events: auto;
-  word-break: keep-all;
-}
-
-.nearby-map-top:has(.home-card) {
-  flex-wrap: wrap;
-}
-
-.nearby-body > .home-card {
-  margin: 0 0 12px;
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding: 20px;
+  border-radius: 16px;
   background: var(--canvas);
 }
 
-.home-card__text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.home-card__name {
+.home-card__count {
   display: flex;
-  align-items: center;
-  gap: 4px;
+  align-items: baseline;
+  gap: 8px;
   margin: 0;
   color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-.home-card__name > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.home-card__time {
-  display: inline-block;
-  margin-left: 6px;
-  white-space: nowrap;
-  color: var(--muted);
-  font-size: 15px;
-  font-weight: 400;
-}
-
-.home-card__count {
-  margin: 2px 0 0;
-  color: var(--ink);
-  font-size: 19px;
+.home-card__big {
+  font-size: 40px;
   font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
 }
 
-.home-card__count--open {
+.home-card__big--open {
   color: var(--state-available);
 }
 
-.home-card__btn {
-  flex: none;
-  min-height: 44px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 12px;
+.home-card__of {
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 충전기 한 대 = 칸 하나. 빈 칸 초록, 충전 중 진회색, 고장 연회색, 확인 안 됨 점선 */
+.charger-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.charger-slot {
+  width: 20px;
+  height: 28px;
+  border-radius: 4px;
+  background: #4e5968;
+}
+
+.charger-slots--sm {
+  gap: 2px;
+}
+
+.charger-slots--sm .charger-slot {
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+}
+
+.charger-slot--open {
+  background: var(--state-available);
+}
+
+.charger-slot--off {
+  background: #d1d6db;
+}
+
+.charger-slot--unknown {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #b0b8c1;
+}
+
+.charger-slots__more {
+  margin-left: 4px;
+  color: var(--muted);
   font-size: 15px;
-  font-weight: 700;
-  color: #fff;
-  background: var(--brand-primary);
+  font-variant-numeric: tabular-nums;
 }
 
-.home-card__btn--on {
-  color: var(--brand-strong);
-  background: #e3edff;
-}
-
-.home-card__note {
-  flex: 0 1 9.5em;
+.home-card__meta {
   margin: 0;
   color: var(--muted);
   font-size: 15px;
-  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
+}
+
+.home-card__note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  word-break: keep-all;
 }

@@ -9,7 +9,8 @@ export function canSearch(q: string): boolean {
 
 export function homeCountText(status: HomeStatus | null): string {
   if (!status) return "상태 확인 필요";
-  return `${status.available} / ${status.total}대 비어 있음`;
+  const base = `${status.available} / ${status.total}대 비어 있음`;
+  return status.unknown ? `${base} · 확인 안 됨 ${status.unknown}대` : base;
 }
 
 export function complexCaption(
@@ -34,4 +35,23 @@ export function notifyButtonState(notify: {
 
 export function homePinText(status: HomeStatus | null): string {
   return status ? `우리 단지 ${status.available}대` : "우리 단지";
+}
+
+export type ChargerSlot = "open" | "busy" | "off" | "unknown";
+/** 한 줄에 그리는 칸 수의 상한. 넘는 대수는 "+N"으로만 적는다 */
+export const MAX_SLOTS = 24;
+
+/** 충전기 한 대를 칸 하나로: 빈 칸 → 충전 중 → 고장 → 확인 안 됨 */
+export function chargerSlots(
+  status: Pick<HomeStatus, "available" | "charging" | "offline" | "unknown"> | null,
+  max: number = MAX_SLOTS,
+): { slots: ChargerSlot[]; more: number } {
+  if (!status) return { slots: [], more: 0 };
+  const all: ChargerSlot[] = [
+    ...Array<ChargerSlot>(status.available).fill("open"),
+    ...Array<ChargerSlot>(status.charging).fill("busy"),
+    ...Array<ChargerSlot>(status.offline).fill("off"),
+    ...Array<ChargerSlot>(status.unknown ?? 0).fill("unknown"),
+  ];
+  return { slots: all.slice(0, max), more: Math.max(0, all.length - max) };
 }

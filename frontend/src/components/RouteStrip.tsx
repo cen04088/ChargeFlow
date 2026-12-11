@@ -3,8 +3,9 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 
 import type { HighwayNode } from "../api/types";
 import { shortName, timeAgo } from "../lib/format";
-import { raPin } from "../lib/highway";
+import { congestionSlots, raPin } from "../lib/highway";
 import type { StripItem } from "../pages/highwayStrip";
+import { ChargerSlots } from "./ChargerSlots";
 import { RaStatusText } from "./RestAreaRow";
 
 /** 휴게소 줄 둘째 줄: "급속 {전체}대 · {확인 시각}" — 모르는 부분은 뺀다 */
@@ -143,7 +144,10 @@ export function RouteStrip({
                     </span>
                   )}
                   <span className="strip-ra__name">{shortName(n.name)}</span>
-                  <span className="strip-ra__sub">{subText(n)}</span>
+                  <span className="strip-ra__sub">
+                    <ChargerSlots {...congestionSlots(n.congestion)} size="sm" />
+                    <span>{subText(n)}</span>
+                  </span>
                 </span>
                 <RaStatusText congestion={n.congestion} />
                 <Chevron />

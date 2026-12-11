@@ -272,10 +272,12 @@ export function floatButtons(input: {
   here: boolean;
   buttonH: number;
   gap: number;
+  /** 찾기는 왼쪽 아래, 내 위치는 오른쪽 아래로 나란히 둔다(주변 화면) */
+  sideBySide?: boolean;
 }): { showHere: boolean; showMe: boolean } {
-  const { space, here, buttonH, gap } = input;
+  const { space, here, buttonH, gap, sideBySide = false } = input;
   const showHere = here && space >= buttonH;
-  const showMe = space >= (showHere ? 2 * buttonH + gap : buttonH);
+  const showMe = space >= (showHere && !sideBySide ? 2 * buttonH + gap : buttonH);
   return { showHere, showMe };
 }
 

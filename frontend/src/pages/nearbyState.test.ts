@@ -510,6 +510,11 @@ test("지도 위 떠 있는 버튼: 자리가 모자라면 '내 위치'부터 �
     showHere: false,
     showMe: false,
   });
+  // 나란히 두면(찾기 왼쪽 · 내 위치 오른쪽) 한 줄 높이만 있으면 둘 다 보인다
+  expect(floatButtons({ space: h, here: true, buttonH: h, gap, sideBySide: true })).toEqual({
+    showHere: true,
+    showMe: true,
+  });
 });
 
 test("다른 지역에서 찾기를 누르면 지역 선택", () => {

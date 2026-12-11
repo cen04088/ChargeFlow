@@ -226,7 +226,10 @@ export interface HomeStatus {
   available: number;
   charging: number;
   offline: number;
+  /** 상태를 확인한 대수(분모) */
   total: number;
+  /** 하루 넘게 상태 보고가 없는 대수 */
+  unknown?: number;
   state: NearbyState;
   checked_at: string;
 }
