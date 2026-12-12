@@ -737,22 +737,6 @@ function RouteView({ code }: { code: string }) {
           onDeleteClick={() => setQuery("")}
         />
       </div>
-      <div className="route-shortcut">
-        <ListRow
-          contents={
-            <ListRow.Texts
-              type="2RowTypeA"
-              top="구간 미리 보기"
-              bottom="출발과 도착을 고르면 지날 휴게소를 순서대로 보여 드려요"
-            />
-          }
-          arrowType="right"
-          onClick={() => {
-            logClick("highway_open_trip");
-            navigate(`/trip?hw=${code}&dir=${dir}`);
-          }}
-        />
-      </div>
       <div className="nearby-results-heading">
         <h2 id="highway-list-title">
           {loading ? "휴게소" : `휴게소 ${list.length}곳`}
@@ -867,20 +851,31 @@ function RouteView({ code }: { code: string }) {
             <section aria-labelledby="highway-list-title">
               <div className="strip-head">
                 <div className="strip-head__text">
-                  <h2 id="highway-list-title">{title}</h2>
-                  {/* 방향과 내 위치 버튼을 한 줄에. 위치가 없으면(시간 초과·권한 없음) 여기서 다시 받는다 */}
-                  <div className="strip-head__meta">
-                  <p>{dirLabel} · 가는 순서</p>
+                  {/* 방향은 위 칩이 보이니 제목 옆에는 "가는 순서"만 */}
+                  <h2 id="highway-list-title">
+                    {title}
+                    <span className="strip-head__order">가는 순서</span>
+                  </h2>
+                  {/* 위치가 없으면(시간 초과·권한 없음) 여기서 다시 받는다. 있으면 다시 재기 */}
                   <button
                     type="button"
-                    className={`strip-locate${me ? " strip-locate--quiet" : ""}`}
+                    className={`strip-locate press${me ? " strip-locate--quiet" : ""}`}
                     aria-busy={locating}
                     aria-disabled={locating}
+                    aria-label={`${me ? "내 위치 새로 고침" : "내 위치로 보기"} (${dirLabel})`}
                     onClick={() => void locate(true)}
                   >
-                    {me ? "위치 새로 고침" : "내 위치로 보기"}
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinejoin="round"
+                      />
+                      <circle cx="12" cy="10" r="2.2" stroke="currentColor" strokeWidth="2" />
+                    </svg>
+                    <span>{me ? "내 위치 새로 고침" : "내 위치로 보기"}</span>
                   </button>
-                  </div>
                 </div>
                 {!mapFailed && path.length >= 2 && (
                   <RouteMiniMap path={path} me={miniMe} onClick={openMap} />
@@ -916,22 +911,6 @@ function RouteView({ code }: { code: string }) {
               )}
             </section>
           )}
-          <div className="route-shortcut">
-            <ListRow
-              contents={
-                <ListRow.Texts
-                  type="2RowTypeA"
-                  top="구간 미리 보기"
-                  bottom="출발과 도착을 고르면 지날 휴게소를 순서대로 보여 드려요"
-                />
-              }
-              arrowType="right"
-              onClick={() => {
-                logClick("highway_open_trip");
-                navigate(`/trip?hw=${code}&dir=${dir}`);
-              }}
-            />
-          </div>
           <p className="nearby-time">{FOOTNOTE}</p>
         </div>
         {picker.sheet}

@@ -2103,24 +2103,12 @@ html body {
   letter-spacing: -0.01em;
 }
 
-.strip-head__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  column-gap: 8px;
-}
-
-.strip-head__meta p {
-  margin: 0;
+.strip-head__order {
+  margin-left: 8px;
   color: var(--muted);
   font-size: 15px;
-  line-height: 1.4;
-}
-
-.strip-head__meta p::after {
-  content: "·";
-  margin-left: 8px;
-  color: #b0b8c1;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 /* 작은 지도 창(누르면 지도 보기) */
@@ -2355,26 +2343,35 @@ html body {
   color: var(--brand-deep);
 }
 
-/* 띠 머리줄의 내 위치 버튼: 위치가 없으면 브랜드색, 있으면 옅게(다시 재기) */
+/* 띠 머리줄의 내 위치 버튼: 회색 알약(보이는 높이 36px, 누르는 영역 44px).
+   위치가 없으면 브랜드색 글자, 있으면 회색(다시 재기) */
 .strip-locate {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  margin: 0;
-  padding: 0;
+  gap: 4px;
+  height: 36px;
+  margin: 10px 0 0;
+  padding: 0 12px 0 10px;
   border: 0;
-  background: none;
+  border-radius: 18px;
+  background: var(--canvas);
   font: inherit;
   font-size: 15px;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1;
   color: var(--brand-strong);
   cursor: pointer;
 }
 
+.strip-locate::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
 .strip-locate--quiet {
   color: var(--muted);
-  font-weight: 500;
 }
 
 .strip-locate[aria-disabled="true"] {
@@ -2414,12 +2411,12 @@ html body {
 
 .fav-card__addr {
   margin: -8px 0 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--muted);
   font-size: 15px;
   word-break: keep-all;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fav-card__actions {
@@ -2437,6 +2434,9 @@ html body {
   font: inherit;
   font-size: 15px;
   font-weight: 600;
+  cursor: pointer;
+}
+
 /* 빼기는 되돌리기 어려운 동작이라 조용한 글자 버튼 */
 .fav-card__link--quiet {
   color: var(--muted);
@@ -2466,9 +2466,6 @@ html body {
   font-size: 15px;
   line-height: 1.55;
   word-break: keep-all;
-}
-
-  cursor: pointer;
 }
 
 .home-search__title {
@@ -2503,6 +2500,9 @@ html body {
 }
 
 /* 상세 시트 제목 옆 내 충전소 별(누르는 영역 44px) */
+.sheet-star {
+  display: inline-flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   width: 44px;
@@ -2513,9 +2513,6 @@ html body {
   background: none;
   color: var(--muted);
   cursor: pointer;
-.sheet-star {
-  display: inline-flex;
-  flex: none;
 }
 
 .sheet-star--on {
@@ -2524,10 +2521,10 @@ html body {
 
 .nearby-pin__star {
   flex: none;
-/* 내 충전소 카드 안의 현황 */
-
   color: #ffc342;
 }
+
+/* 내 충전소 카드 안의 현황 */
 
 .home-card__count {
   display: flex;
