@@ -1100,7 +1100,7 @@ class FavoriteAlertTests(Fixture):
             self.run_poll(status_items=[item('AP1', '01', '2', self.upd), item('AP1', '02', '2', self.upd)])
         send.assert_called_once_with('ait:me', '운정 OO아파트')
         self.home.refresh_from_db()
-        self.assertFalse(self.home.notify_active)
+        self.assertTrue(self.home.notify_active)  # 켜 두면 계속 받는다
         self.assertIsNotNone(self.home.notified_at)
         fb = FavoriteAlertFeedback.objects.get()
         self.assertEqual((fb.name, fb.favorite_id), ('운정 OO아파트', self.home.pk))
@@ -1128,8 +1128,30 @@ class FavoriteAlertTests(Fixture):
         send.assert_called_once_with('ait:me', '운정 공영주차장')
         self.pub.refresh_from_db()
         self.home.refresh_from_db()
-        self.assertFalse(self.pub.notify_active)
-        self.assertTrue(self.home.notify_active)
+        self.assertIsNotNone(self.pub.notified_at)
+        self.assertIsNone(self.home.notified_at)
+
+    def test_recently_notified_favorite_is_skipped(self):
+        self.subscribe(self.home)
+        FavoriteStation.objects.filter(pk=self.home.pk).update(notified_at=timezone.now() - timedelta(hours=1))
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        send.assert_not_called()
+
+    def test_notifies_again_after_cooldown(self):
+        self.subscribe(self.home)
+        FavoriteStation.objects.filter(pk=self.home.pk).update(notified_at=timezone.now() - timedelta(hours=4))
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        send.assert_called_once()
+
+    def test_cooling_favorite_yields_to_next_one(self):
+        self.subscribe(self.pub, ago=timedelta(hours=2))
+        self.subscribe(self.home, ago=timedelta(hours=1))
+        FavoriteStation.objects.filter(pk=self.pub.pk).update(notified_at=timezone.now() - timedelta(minutes=30))
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd), item('PB1', '01', '2', self.upd)])
+        send.assert_called_once_with('ait:me', '운정 OO아파트')
 
     def test_other_status_to_available_is_ignored(self):
         ChargerState.objects.filter(stat_id='AP1').update(stat='1')
@@ -1146,20 +1168,19 @@ class FavoriteAlertTests(Fixture):
         self.home.refresh_from_db()
         self.assertTrue(self.home.notify_active)
 
-    def test_expired_subscription_closed(self):
-        self.subscribe(self.home, ago=timedelta(hours=13))
-        with self.patch_send() as send:
+    def test_old_subscription_does_not_expire(self):
+        self.subscribe(self.home, ago=timedelta(days=3))
+        with self.patch_send(return_value=True) as send:
             self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
-        send.assert_not_called()
-        self.home.refresh_from_db()
-        self.assertFalse(self.home.notify_active)
+        send.assert_called_once()
 
     def test_failed_send_closes_without_feedback(self):
         self.subscribe(self.home)
         with self.patch_send(return_value=False):
             self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
         self.home.refresh_from_db()
-        self.assertFalse(self.home.notify_active)
+        self.assertTrue(self.home.notify_active)
+        self.assertIsNotNone(self.home.notified_at)  # 실패해도 매 주기 다시 보내지 않게
         self.assertFalse(FavoriteAlertFeedback.objects.exists())
 
     def test_poller_tracks_favorite_complex_addresses(self):
@@ -1247,6 +1268,14 @@ class FavoriteApiTests(TestCase):
         fid = self.add(kind='station', ref='PB1').json()['favorites'][0]['id']
         r = self.client.post(f'/api/v1/me/favorites/{fid}/notify/', {}, format='json')
         self.assertEqual((r.status_code, r.json()['code']), (400, 'no_match'))
+
+    def test_list_refreshes_notify_min_kw_and_keeps_old_subscription(self):
+        fid = self.add(kind='station', ref='PB1').json()['favorites'][0]['id']
+        self.client.post(f'/api/v1/me/favorites/{fid}/notify/', {'min_kw': 0}, format='json')
+        FavoriteStation.objects.filter(pk=fid).update(notify_subscribed_at=timezone.now() - timedelta(days=2))
+        f = self.client.get('/api/v1/me/favorites/?min_kw=200').json()['favorites'][0]
+        self.assertTrue(f['notify']['active'])
+        self.assertEqual(FavoriteStation.objects.get().notify_min_kw, 200)
 
     def test_notify_gone_station_400(self):
         fid = self.add(kind='station', ref='PB1').json()['favorites'][0]['id']

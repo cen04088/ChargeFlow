@@ -692,6 +692,7 @@ class FavoritesView(UserScopedAPIView):
                                         _min_kw(request.query_params.get('min_kw')), now)
 
     def get(self, request):
+        favorites.refresh_notify_min_kw(self.user_key, _min_kw(request.query_params.get('min_kw')))
         return Response(self._list(request, timezone.now()))
 
     def post(self, request):
@@ -722,7 +723,7 @@ class FavoriteDetailView(UserScopedAPIView):
 
 
 class FavoriteNotifyView(UserScopedAPIView):
-    """충전 완료 알림 신청(1회성, 12시간)·해지. 웹 사용자는 신청은 되지만 받을 수 없다."""
+    """충전 완료 알림 켜기(끌 때까지 유지)·끄기. 웹 사용자는 신청은 되지만 받을 수 없다."""
 
     def _fav(self, pk):
         return FavoriteStation.objects.filter(user_key=self.user_key, pk=pk).first()

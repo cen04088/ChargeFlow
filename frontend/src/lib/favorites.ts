@@ -34,6 +34,18 @@ export function notifyButtonState(notify: {
   return notify.active ? "subscribed" : "subscribe";
 }
 
+/** 카드에 보일 주소. 주소가 이름을 되풀이할 뿐이면(띄어쓰기 무시) 감춘다 */
+export function cardAddress(name: string, address: string): string | null {
+  const addr = address.trim();
+  if (!addr) return null;
+  const squash = (s: string) => s.replace(/\s+/g, "");
+  return squash(addr).endsWith(squash(name)) ? null : addr;
+}
+
+export function notifyBellLabel(state: NotifyButtonState): string {
+  return state === "subscribed" ? "충전 완료 알림 끄기" : "충전 완료 알림 켜기";
+}
+
 /** 맞는 충전기가 없다고 확인된 곳만 알림을 막는다(상태를 모를 때는 켤 수 있음) */
 export function canNotify(f: Favorite): boolean {
   return !f.status || f.status.matched > 0;

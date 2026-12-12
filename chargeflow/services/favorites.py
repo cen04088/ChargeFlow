@@ -16,7 +16,7 @@ from chargeflow.services.nearby import _to_dict, station_status
 MAX_FAVORITES = 10
 MIN_QUERY = 2
 MAX_STATIONS_SCANNED = 300
-SUBSCRIPTION_TTL = timedelta(hours=12)  # 알림 신청 유효 시간
+NOTIFY_COOLDOWN = timedelta(hours=3)    # 같은 곳은 이 안에 다시 알리지 않는다
 FEEDBACK_WINDOW = timedelta(hours=24)   # 이 안에 받은 알림만 응답을 묻는다
 NOTIFY_TEMPLATE = 'TOSS_TEMPLATE_HOME_CHARGE_DONE'
 
@@ -142,8 +142,14 @@ def deliverable(user_key):
 
 
 def is_subscribed(fav, now):
-    return bool(fav.notify_active and fav.notify_subscribed_at
-                and fav.notify_subscribed_at >= now - SUBSCRIPTION_TTL)
+    # 켜 두면 끌 때까지 유지된다
+    return bool(fav.notify_active)
+
+
+def refresh_notify_min_kw(user_key, min_kw):
+    """앱의 최소 출력 설정은 서버에 없으므로, 목록을 받을 때 켜 둔 알림의 기준을 맞춘다."""
+    FavoriteStation.objects.filter(user_key=user_key, notify_active=True).exclude(
+        notify_min_kw=min_kw).update(notify_min_kw=min_kw)
 
 
 def _coord(value):

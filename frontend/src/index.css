@@ -2393,8 +2393,8 @@ html body {
 
 .fav-card {
   display: grid;
-  gap: 12px;
-  padding: 20px 20px 8px;
+  gap: 8px;
+  padding: 12px 20px 2px;
   border-radius: 16px;
   background: var(--canvas);
 }
@@ -2409,14 +2409,62 @@ html body {
   text-wrap: balance;
 }
 
+.fav-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-right: -12px;
+}
+
+.fav-card__head .fav-card__name {
+  flex: 1;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+/* 이름 옆 알림 종: 켜면 브랜드색으로 채움 */
+.fav-bell {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.fav-bell--on {
+  color: var(--brand-strong);
+}
+
 .fav-card__addr {
-  margin: -8px 0 0;
+  margin: -10px 0 0;
   color: var(--muted);
   font-size: 15px;
   word-break: keep-all;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* 빈 대수와 충전기 칸을 한 줄에: 칸이 길면 다음 줄로 */
+.fav-card__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 40px;
+}
+
+.fav-card__status .charger-slots {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: auto;
+  justify-content: flex-end;
 }
 
 .fav-card__actions {
@@ -2477,14 +2525,6 @@ html body {
 
 .home-search__desc {
   margin: 6px 0 14px;
-  color: var(--muted);
-  font-size: 15px;
-  line-height: 1.55;
-  word-break: keep-all;
-}
-
-.home-search__privacy {
-  margin: 20px 0 0;
   color: var(--muted);
   font-size: 15px;
   line-height: 1.55;
@@ -2602,12 +2642,5 @@ html body {
   color: var(--muted);
   font-size: 15px;
   font-variant-numeric: tabular-nums;
-  word-break: keep-all;
-}
-
-.home-card__note {
-  margin: 0;
-  color: var(--muted);
-  font-size: 15px;
   word-break: keep-all;
 }

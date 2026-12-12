@@ -5,19 +5,21 @@
 즐겨찾기의 주인에게 "충전이 완료된 곳이 있어요" 메시지를 보낸다.
 
 - 통신이상·점검 등(1/4/5/9)에서 2로 바뀐 것은 알리지 않는다.
-- 커넥터는 매 주기 UserSetting에서, 최소 출력은 신청 때 받은 값(notify_min_kw)으로 거른다.
-- 한 주기에 사람당 한 건: 신청이 가장 오래된 즐겨찾기만 보내고 그 신청만 닫는다.
+- 커넥터는 매 주기 UserSetting에서, 최소 출력은 notify_min_kw(목록을 받을 때 앱 설정으로 맞춤)로 거른다.
+- 알림은 켜 두면 끌 때까지 유지된다. 같은 곳은 NOTIFY_COOLDOWN 안에 다시 알리지 않는다.
+- 한 주기에 사람당 한 건: 쉬는 중이 아닌 곳 가운데 신청이 가장 오래된 곳만 보낸다.
 """
 from chargeflow.models import ChargerState, FavoriteAlertFeedback, FavoriteStation, UserSetting
 from chargeflow.services import toss_notify
 from chargeflow.services.car_match import matches_car
-from chargeflow.services.favorites import SUBSCRIPTION_TTL, stat_ids_for
+from chargeflow.services.favorites import NOTIFY_COOLDOWN, stat_ids_for
 
 _CHARGING, _AVAILABLE = '3', '2'
 
 
 def _active(now):
-    return FavoriteStation.objects.filter(notify_active=True, notify_subscribed_at__gte=now - SUBSCRIPTION_TTL)
+    """켜 둔 알림 중 최근에 알리지 않은 것."""
+    return FavoriteStation.objects.filter(notify_active=True).exclude(notified_at__gte=now - NOTIFY_COOLDOWN)
 
 
 def _states(stat_ids):
@@ -56,11 +58,7 @@ def _finished_for(fav, done, connector):
 
 
 def notify_completed(before, now, stdout):
-    """보낸 메시지 수를 돌려준다. 발송 성공 여부와 무관하게 보낸 신청은 끝낸다."""
-    expired = FavoriteStation.objects.filter(
-        notify_active=True, notify_subscribed_at__lt=now - SUBSCRIPTION_TTL,
-    ).update(notify_active=False)
-
+    """보낸 메시지 수를 돌려준다. 발송에 실패해도 쉬는 시간은 똑같이 센다(매 주기 재시도 방지)."""
     finished = [key for key, stat in before.items() if stat == _CHARGING]
     sent = 0
     if finished:
@@ -82,8 +80,8 @@ def notify_completed(before, now, stdout):
                     sent += 1
                     FavoriteAlertFeedback.objects.create(user_key=fav.user_key, favorite=fav,
                                                          name=fav.name, notified_at=now)
-                fav.notify_active, fav.notified_at = False, now
-                fav.save(update_fields=['notify_active', 'notified_at'])
-    if sent or expired:
-        stdout.write(f'  ⭐ 내 충전소 알림 {sent}건 / 만료 신청 {expired}건')
+                fav.notified_at = now
+                fav.save(update_fields=['notified_at'])
+    if sent:
+        stdout.write(f'  ⭐ 내 충전소 알림 {sent}건')
     return sent

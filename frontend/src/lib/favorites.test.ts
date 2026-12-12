@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import type { Favorite, FavoriteStatus } from "../api/types";
 import {
   canNotify,
+  cardAddress,
   canSearch,
   chargerSlots,
   complexCaption,
@@ -10,6 +11,7 @@ import {
   favoritePinText,
   favoriteStatIds,
   focusState,
+  notifyBellLabel,
   notifyButtonState,
 } from "./favorites";
 
@@ -82,4 +84,17 @@ test("지도에서 보기: 공용 충전소는 상세까지, 좌표 없으면 nu
   expect(focusState(fav())).toEqual({ center: { lat: 37.5, lng: 127 }, label: "공영주차장", focusStatId: "PB1" });
   expect(focusState(fav({ kind: "complex", ref: "주소" }))).toEqual({ center: { lat: 37.5, lng: 127 }, label: "공영주차장" });
   expect(focusState(fav({ latitude: null }))).toBeNull();
+});
+
+test("종 버튼 이름은 지금 상태에서 누르면 일어날 일을 말한다", () => {
+  expect(notifyBellLabel("subscribed")).toBe("충전 완료 알림 끄기");
+  expect(notifyBellLabel("subscribe")).toBe("충전 완료 알림 켜기");
+  expect(notifyBellLabel("toss-only")).toBe("충전 완료 알림 켜기");
+});
+
+test("이름을 되풀이할 뿐인 주소는 카드에 보이지 않는다", () => {
+  expect(cardAddress("을지로 초급속", "서울 중구 을지로 초급속")).toBeNull();
+  expect(cardAddress("운정 공영주차장", "경기 파주시 운정로 9")).toBe("경기 파주시 운정로 9");
+  expect(cardAddress("운정 OO아파트", "")).toBeNull();
+  expect(cardAddress("명동 완속", " 서울 중구 명동완속 ")).toBeNull();
 });

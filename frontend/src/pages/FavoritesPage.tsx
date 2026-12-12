@@ -203,7 +203,8 @@ export default function FavoritesPage() {
             ) : (
               <>
                 <p className="home-search__desc">
-                  아파트 충전기는 지도에 나오지 않아요. 이름이나 주소로 찾아서 담아 주세요.
+                  아파트 충전기는 지도에 나오지 않아요. 이름이나 주소로 찾아서 담아 주세요. 담은
+                  단지는 알림을 보내기 위해 저장되고, 언제든 뺄 수 있어요.
                 </p>
                 <SearchField
                   placeholder="아파트 이름이나 주소"
@@ -242,9 +243,6 @@ export default function FavoritesPage() {
                     ))}
                   </ul>
                 )}
-                <p className="home-search__privacy">
-                  담은 단지는 알림을 보내기 위해 저장돼요. 언제든 뺄 수 있어요.
-                </p>
               </>
             )}
           </section>
