@@ -104,6 +104,39 @@ class PollerTests(Fixture):
             poller._apply_items([item('ST1', c, '3') for c in ('01', '02', '03')], {'ST1'}, timezone.now())
         self.assertEqual(list(ChargerState.objects.filter(stat_id='ST1').values_list('stat', flat=True)), ['3'] * 3)
 
+    def test_unchanged_chargers_are_not_rewritten(self):
+        item1 = {'statId': 'ST1', 'chgerId': '01', 'stat': '2', 'statUpdDt': '20261119120000', 'zcode': '41'}
+        poller._apply_items([item1], {'ST1'}, timezone.now())
+        first = ChargerState.objects.get(stat_id='ST1', charger_id='01').synced_at
+
+        # 같은 상태가 다시 오면 UPDATE 쿼리 자체가 없어야 한다
+        with mock.patch.object(ChargerState.objects, 'bulk_update') as bulk_update:
+            poller._apply_items([item1], {'ST1'}, timezone.now())
+        self.assertEqual(bulk_update.call_args.args[0], [])
+        self.assertEqual(ChargerState.objects.get(stat_id='ST1', charger_id='01').synced_at, first)
+
+        # 상태가 바뀌면 갱신되고 로그도 남는다
+        changed = dict(item1, stat='3', statUpdDt='20261119121000')
+        poller._apply_items([changed], {'ST1'}, timezone.now())
+        row = ChargerState.objects.get(stat_id='ST1', charger_id='01')
+        self.assertEqual(row.stat, '3')
+        self.assertEqual(ChargerStatusLog.objects.filter(stat_id='ST1', stat='3').count(), 1)
+
+    def test_heartbeat_only_refreshes_report_time_every_30_minutes(self):
+        base = {'statId': 'ST1', 'chgerId': '01', 'stat': '2', 'zcode': '41'}
+        poller._apply_items([dict(base, statUpdDt='20261119120000')], {'ST1'}, timezone.now())
+
+        # 상태는 그대로, 보고 시각만 10분 뒤 → 저장하지 않음
+        poller._apply_items([dict(base, statUpdDt='20261119121000')], {'ST1'}, timezone.now())
+        row = ChargerState.objects.get(stat_id='ST1', charger_id='01')
+        self.assertEqual(row.stat_updated_at, ev_api.parse_stat_updated('20261119120000'))
+
+        # 30분 이상 지난 보고는 반영해 '확인 시각'이 너무 낡지 않게 한다
+        poller._apply_items([dict(base, statUpdDt='20261119123000')], {'ST1'}, timezone.now())
+        row.refresh_from_db()
+        self.assertEqual(row.stat_updated_at, ev_api.parse_stat_updated('20261119123000'))
+        self.assertEqual(ChargerStatusLog.objects.filter(stat_id='ST1').count(), 1)
+
     def test_apply_items_accepts_generator(self):
         gen = (i for i in [item('ST1', '01', '2')])
         poller._apply_items(gen, {'ST1'}, timezone.now())

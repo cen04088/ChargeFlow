@@ -47,6 +47,7 @@ API_OUTAGE_ALERT    = timedelta(hours=1)  # 공공데이터 API 장애가 이보
 LOG_RETENTION       = timedelta(hours=2)
 SUBSCRIPTION_TTL    = timedelta(hours=6)  # 이동 중 한 번의 충전을 위한 구독이므로 짧게 둔다
 BULK_BATCH_SIZE    = 500  # bulk_create/bulk_update 한 쿼리당 행 수 (거대한 쿼리 방지)
+HEARTBEAT_REFRESH   = timedelta(minutes=30)  # 상태 변화 없이 보고 시각만 바뀐 충전기를 다시 저장하는 최소 간격
 VALID_STATS         = {'1', '2', '3', '4', '5', '9'}
 
 
@@ -99,21 +100,29 @@ def _apply_items(items, tracked, now, *, create_for=None, log_for=None):
         # 같은 충전기의 더 오래된 이벤트가 늦게 와도 최신 상태를 덮지 않는다
         if row.stat_updated_at and updated_at and updated_at < row.stat_updated_at:
             continue
-        # 바뀐 것이 없으면 다시 쓰지 않는다 (전국 충전기 수만 행을 주기마다 갱신하지 않게)
-        if (row.stat == stat and row.charging_since == since
-                and (updated_at is None or updated_at == row.stat_updated_at)
-                and (not zcode or row.zcode) and (not chger_type or row.chger_type == chger_type)):
+        new_values = {
+            'stat':            stat,
+            'stat_updated_at': updated_at or row.stat_updated_at,
+            'charging_since':  since,
+            'chger_type':      chger_type or row.chger_type,
+            'zcode':           row.zcode or zcode,
+        }
+        # 값이 하나도 안 바뀐 충전기는 다시 쓰지 않는다.
+        # 상태는 그대로이고 보고 시각만 새로 온 경우(충전기 주기 보고)는 HEARTBEAT_REFRESH마다만 반영한다.
+        # (매 주기 수만 줄을 통째로 고쳐 쓰면 Supabase 무료의 Disk IO 한도를 넘긴다)
+        same_state = all(getattr(row, field) == value for field, value in new_values.items()
+                         if field != 'stat_updated_at')
+        reported   = new_values['stat_updated_at']
+        if same_state and (
+            reported == row.stat_updated_at
+            or (row.stat_updated_at and reported and reported - row.stat_updated_at < HEARTBEAT_REFRESH)
+        ):
             continue
-        if zcode and not row.zcode:
-            row.zcode = zcode
-        if chger_type:
-            row.chger_type = chger_type
         if row.stat != stat and stat_id in log_for:
             logs.append(ChargerStatusLog(stat_id=stat_id, charger_id=charger_id, stat=stat))
-        row.stat            = stat
-        row.stat_updated_at = updated_at or row.stat_updated_at
-        row.charging_since  = since
-        row.synced_at       = now
+        for field, value in new_values.items():
+            setattr(row, field, value)
+        row.synced_at = now
         if row.pk:
             to_update[row.pk] = row
 
