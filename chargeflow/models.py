@@ -182,7 +182,7 @@ class ChargerState(models.Model):
 
 class PublicStation(models.Model):
     """전국 충전소 — statId 단위. 급속(50kW 이상)·완속·공동주택(H0)을 모두 담는다.
-    주변 검색은 공동주택과 이용 제한 충전소를 빼고, 우리 단지 등록은 공동주택만 쓴다."""
+    주변 검색은 공동주택과 이용 제한 충전소를 빼고, 내 충전소의 아파트 단지는 공동주택만 쓴다."""
 
     stat_id       = models.CharField(max_length=20, unique=True)
     name          = models.CharField(max_length=100)
@@ -374,52 +374,52 @@ class CongestionNotifySubscription(models.Model):
         state = '활성' if self.is_active else '완료/해지'
         return f'{self.user_key} ← {self.ra_node.name} [{state}]'
 
-class HomeComplex(models.Model):
-    """사용자가 등록한 우리 단지 (사용자당 하나). 공동주택 충전소를 주소로 묶는다.
-    사용자 위치 좌표는 저장하지 않는다. 등록을 지우면 알림 구독·응답 기록도 함께 지운다."""
+class FavoriteStation(models.Model):
+    """내 충전소: 사용자가 별을 단 공용 충전소(stat_id) 또는 아파트 단지(공동주택 충전소 주소 묶음).
+    이름·주소·좌표는 별 단 순간의 값을 복사해 둔다. 충전 완료 알림 신청 필드를 함께 둔다."""
 
-    user_key     = models.CharField(max_length=128, unique=True)
-    address      = models.CharField(max_length=200)
-    name         = models.CharField(max_length=100)
-    consented_at = models.DateTimeField()
-    created_at   = models.DateTimeField(auto_now_add=True)
+    STATION = 'station'
+    COMPLEX = 'complex'
+    KIND_CHOICES = [(STATION, '충전소'), (COMPLEX, '아파트 단지')]
 
-    class Meta:
-        verbose_name        = '우리 단지'
-        verbose_name_plural = '우리 단지 목록'
-
-    def __str__(self):
-        return f'{self.user_key} → {self.name}'
-
-
-class HomeAlertSubscription(models.Model):
-    """우리 단지 충전 완료 알림 신청 (1회성, 만료 있음). 사용자당 하나."""
-
-    user_key      = models.CharField(max_length=128, unique=True)
-    is_active     = models.BooleanField(default=True)
-    subscribed_at = models.DateTimeField(default=timezone.now)  # 다시 신청하면 갱신 — 만료 계산 기준
-    notified_at   = models.DateTimeField(null=True, blank=True)
+    user_key             = models.CharField(max_length=128, db_index=True)
+    kind                 = models.CharField(max_length=10, choices=KIND_CHOICES)
+    ref                  = models.CharField(max_length=200)  # station: stat_id, complex: 주소
+    name                 = models.CharField(max_length=100)
+    address              = models.CharField(max_length=200, blank=True)
+    latitude             = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    longitude            = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    consented_at         = models.DateTimeField(null=True, blank=True)  # 아파트 단지 저장 동의
+    created_at           = models.DateTimeField(auto_now_add=True)
+    notify_active        = models.BooleanField(default=False)
+    notify_subscribed_at = models.DateTimeField(null=True, blank=True)  # 만료 계산 기준
+    notify_min_kw        = models.PositiveSmallIntegerField(default=0)  # 신청 때 받은 최소 출력
+    notified_at          = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        verbose_name        = '우리 단지 알림 신청'
-        verbose_name_plural = '우리 단지 알림 신청 목록'
+        verbose_name        = '내 충전소'
+        verbose_name_plural = '내 충전소 목록'
+        unique_together     = ('user_key', 'kind', 'ref')
+        ordering            = ['created_at', 'id']
 
     def __str__(self):
-        return f'{self.user_key} [{"활성" if self.is_active else "완료/해지"}]'
+        return f'{self.user_key} ★ {self.name}'
 
 
-class HomeAlertFeedback(models.Model):
+class FavoriteAlertFeedback(models.Model):
     """알림 뒤 '실제로 자리가 있었나요?' 응답 — 알림 규칙을 다듬는 데 쓴다."""
 
     user_key    = models.CharField(max_length=128, db_index=True)
-    address     = models.CharField(max_length=200)
+    favorite    = models.ForeignKey(FavoriteStation, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name='feedbacks')
+    name        = models.CharField(max_length=100)
     notified_at = models.DateTimeField()
     had_spot    = models.BooleanField(null=True, blank=True)
     answered_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        verbose_name        = '우리 단지 알림 응답'
-        verbose_name_plural = '우리 단지 알림 응답 목록'
+        verbose_name        = '내 충전소 알림 응답'
+        verbose_name_plural = '내 충전소 알림 응답 목록'
         ordering            = ['-notified_at']
 
     def __str__(self):

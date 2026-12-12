@@ -2,7 +2,7 @@ import { BottomSheet, Paragraph } from "@toss/tds-mobile";
 import { adaptive } from "@toss/tds-colors";
 
 import type { NearbyStation } from "../api/types";
-import { chargerSlots } from "../lib/home";
+import { chargerSlots } from "../lib/favorites";
 import { countText } from "../lib/nearby";
 import { connectorName } from "../lib/store";
 import { logClick, openDirections } from "../lib/toss";
@@ -22,13 +22,44 @@ function Detail({ label, value }: { label: string; value: string }) {
   );
 }
 
+/** 내 충전소 별: 켜짐은 채운 별, 꺼짐은 테두리 별 */
+function StarButton({ on, busy, onClick }: { on: boolean; busy: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className={on ? "sheet-star sheet-star--on press" : "sheet-star press"}
+      aria-pressed={on}
+      aria-busy={busy}
+      aria-label={on ? "내 충전소에서 빼기" : "내 충전소에 넣기"}
+      onClick={onClick}
+    >
+      <svg width="24" height="24" viewBox="0 0 20 20" aria-hidden="true">
+        <path
+          d="m10 2.8 2.2 4.5 4.9.7-3.55 3.47.84 4.9L10 14.06l-4.39 2.3.84-4.9L2.9 8l4.9-.7L10 2.8Z"
+          fill={on ? "currentColor" : "none"}
+          stroke="currentColor"
+          strokeWidth="1.8"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+}
+
 /** 내 주변 충전소를 누르면 여는 상세 */
 export function NearbySheet({
   station: s,
   onClose,
+  favorite = false,
+  favoriteBusy = false,
+  onToggleFavorite,
 }: {
   station: NearbyStation | null;
   onClose: () => void;
+  /** 이 충전소가 내 충전소에 있나 */
+  favorite?: boolean;
+  favoriteBusy?: boolean;
+  onToggleFavorite?: () => void;
 }) {
   return (
     <BottomSheet
@@ -36,7 +67,19 @@ export function NearbySheet({
       onDimmerClick={onClose}
       onClose={onClose}
       aria-label={s?.name}
-      header={s && <SheetHeading title={s.name} onClose={onClose} />}
+      header={
+        s && (
+          <SheetHeading
+            title={s.name}
+            onClose={onClose}
+            action={
+              onToggleFavorite && (
+                <StarButton on={favorite} busy={favoriteBusy} onClick={onToggleFavorite} />
+              )
+            }
+          />
+        )
+      }
       headerDescription={
         s?.address ? (
           <BottomSheet.HeaderDescription>
@@ -72,7 +115,7 @@ export function NearbySheet({
                   : ` · ${s.available} / ${s.total}대`}
               </span>
             </div>
-            {/* 우리 집 화면과 같은 충전기 칸: 한 대 = 칸 하나 */}
+            {/* 내 충전소 화면과 같은 충전기 칸: 한 대 = 칸 하나 */}
             <ChargerSlots
               {...chargerSlots({
                 available: s.available,

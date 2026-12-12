@@ -1,13 +1,13 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
-export type Mode = "nearby" | "home" | "highway";
+export type Mode = "nearby" | "favorites" | "highway";
 
-const ORDER: Mode[] = ["nearby", "home", "highway"];
+const ORDER: Mode[] = ["nearby", "favorites", "highway"];
 
 const LABEL: Record<Mode, string> = {
   nearby: "주변",
-  home: "우리 집",
+  favorites: "내 충전소",
   highway: "고속도로",
 };
 
@@ -24,11 +24,11 @@ function ModeIcon({ mode }: { mode: Mode }) {
         <circle cx="10" cy="8.3" r="1.8" fill="currentColor" />
       </svg>
     );
-  if (mode === "home")
+  if (mode === "favorites")
     return (
       <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
         <path
-          d="M3 9 10 3l7 6v7.5a1 1 0 0 1-1 1h-3.5V12h-5v5.5H4a1 1 0 0 1-1-1V9Z"
+          d="m10 2.8 2.2 4.5 4.9.7-3.55 3.47.84 4.9L10 14.06l-4.39 2.3.84-4.9L2.9 8l4.9-.7L10 2.8Z"
           stroke="currentColor"
           strokeWidth="2"
           strokeLinejoin="round"
@@ -53,17 +53,17 @@ export function ModeTabLabel({ mode }: { mode: Mode }) {
   );
 }
 
-/** 우리 단지 화면으로 가는 탭 링크 — 어느 화면에서나 같다 */
-export function HomeComplexTabLink({ onClick }: { onClick?: () => void }) {
+/** 내 충전소 화면으로 가는 탭 링크 — 어느 화면에서나 같다 */
+export function FavoritesTabLink({ onClick }: { onClick?: () => void }) {
   return (
-    <Link to="/home-complex" className="mode-tab press" onClick={onClick}>
-      <ModeTabLabel mode="home" />
+    <Link to="/favorites" className="mode-tab press" onClick={onClick}>
+      <ModeTabLabel mode="favorites" />
     </Link>
   );
 }
 
 /**
- * 화면 맨 위의 세 칸 탭(주변 | 우리 단지 | 고속도로). 모든 화면에서 같은 자리에 둔다.
+ * 화면 맨 위의 세 칸 탭(주변 | 내 충전소 | 고속도로). 모든 화면에서 같은 자리에 둔다.
  * 지금 화면 칸은 채워서 보여 주고, 다른 칸은 화면마다 뒤로가기 처리가 달라 링크를 받아서 그린다
  * (링크에는 className="mode-tab press"를 준다).
  */

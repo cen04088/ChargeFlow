@@ -25,6 +25,8 @@ import {
   sheetRows,
   shouldRefitForInset,
   summaryText,
+  withoutFavorites,
+  liveSheetStation,
 } from "./nearby";
 
 const NOW = Date.parse("2026-11-19T12:00:00+09:00");
@@ -306,4 +308,19 @@ test("빈 곳 핀만 속도별 색 클래스를 받는다", () => {
 test("완속 충전소 줄에는 '완속'을 붙인다", () => {
   expect(rowCaption(st({ speed: "slow", power_kw: 7 }))).toBe("약 1.2km · 7kW 완속");
   expect(rowCaption(st())).not.toContain("완속");
+});
+
+test("검색 결과에서 내 충전소(별 핀)와 겹치는 충전소를 뺀다", () => {
+  const list = [st({ id: 1, stat_id: "A" }), st({ id: 2, stat_id: "B" }), st({ id: 3, stat_id: "C" })];
+  expect(withoutFavorites(list, new Set(["B"])).map((s) => s.stat_id)).toEqual(["A", "C"]);
+  expect(withoutFavorites(list, new Set())).toBe(list);
+});
+
+test("즐겨찾기로 연 시트는 칩으로 거른 목록 값으로 바꾸지 않는다", () => {
+  const opened = st({ id: 7, stat_id: "B", available: 3 });
+  const listed = st({ id: 7, stat_id: "B", available: 1 });
+  expect(liveSheetStation(opened, [listed], false)).toBe(listed);
+  expect(liveSheetStation(opened, [listed], true)).toBe(opened);
+  expect(liveSheetStation(opened, undefined, false)).toBe(opened);
+  expect(liveSheetStation(null, [listed], false)).toBeNull();
 });

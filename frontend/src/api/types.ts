@@ -210,7 +210,7 @@ export interface NearbyStationsResponse {
   feed_stale: boolean;
 }
 
-/** 우리 단지 찾기 결과 한 줄 — 같은 주소의 공동주택 충전소 묶음 */
+/** 아파트 충전기 찾기 결과 한 줄 — 같은 주소의 공동주택 충전소 묶음 */
 export interface ComplexCandidate {
   address: string;
   name: string;
@@ -222,30 +222,37 @@ export interface ComplexCandidate {
   slow_count: number;
 }
 
-export interface HomeStatus {
+/** 내 충전소 빈 대수 — 내 차 설정(커넥터·최소 출력)에 맞는 충전기만 센다 */
+export interface FavoriteStatus {
   available: number;
   charging: number;
   offline: number;
+  /** 하루 넘게 상태 보고가 없는 대수 */
+  unknown: number;
   /** 상태를 확인한 대수(분모) */
   total: number;
-  /** 하루 넘게 상태 보고가 없는 대수 */
-  unknown?: number;
-  state: NearbyState;
-  checked_at: string;
+  /** 내 차에 맞는 충전기 수. 0이면 맞는 충전기가 없다 */
+  matched: number;
 }
 
-export interface HomeComplex {
-  address: string;
+export type FavoriteKind = "station" | "complex";
+
+export interface Favorite {
+  id: number;
+  kind: FavoriteKind;
+  /** station: stat_id, complex: 단지 주소 */
+  ref: string;
   name: string;
-  /** 단지 충전소가 목록에서 사라졌으면 null */
+  address: string;
   latitude: string | null;
   longitude: string | null;
-  /** 상태를 판정할 수 없으면(모두 오래됨 등) null */
-  status: HomeStatus | null;
+  /** 충전소가 사라졌거나 상태를 판정할 수 없으면 null */
+  status: FavoriteStatus | null;
   notify: { active: boolean; deliverable: boolean };
-  pending_feedback: { id: number; notified_at: string } | null;
 }
 
-export interface HomeResponse {
-  complex: HomeComplex | null;
+export interface FavoritesResponse {
+  favorites: Favorite[];
+  pending_feedback: { id: number; notified_at: string; name: string } | null;
+  max: number;
 }

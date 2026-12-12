@@ -255,3 +255,22 @@ export function saveLastLocation(lat: number, lng: number): void {
     // 저장 실패는 무시
   }
 }
+
+/** 별 핀으로 따로 그리는 내 충전소는 검색 결과 핀·목록에서 뺀다(같은 충전소가 두 번 보이지 않게) */
+export function withoutFavorites(stations: NearbyStation[], favIds: Set<string>): NearbyStation[] {
+  if (favIds.size === 0) return stations;
+  return stations.filter((s) => !favIds.has(s.stat_id));
+}
+
+/**
+ * 열린 시트에 보일 충전소. 목록의 같은 충전소가 있으면 최신 값으로 바꾸되,
+ * 즐겨찾기(별 핀·지도에서 보기)로 연 시트는 칩 필터 없는 값이라 그대로 둔다.
+ */
+export function liveSheetStation(
+  sheet: NearbyStation | null,
+  stations: NearbyStation[] | undefined,
+  unfiltered: boolean,
+): NearbyStation | null {
+  if (!sheet || unfiltered) return sheet;
+  return stations?.find((s) => s.id === sheet.id) ?? sheet;
+}

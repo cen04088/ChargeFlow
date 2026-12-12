@@ -742,7 +742,7 @@ html body {
   line-height: 1.15;
 }
 
-/* 상세 시트의 빈 충전기 상자: 바탕은 우리 집 카드와 같은 중립색, 숫자만 한 단계 진한 상태색 */
+/* 상세 시트의 빈 충전기 상자: 바탕은 내 충전소 카드와 같은 중립색, 숫자만 한 단계 진한 상태색 */
 .sheet-availability--available .sheet-availability__count strong {
   color: var(--state-available-strong);
 }
@@ -864,7 +864,7 @@ html body {
   outline-offset: 2px;
 }
 
-/* 화면 탭(주변 | 우리 단지 | 고속도로). 모든 화면 맨 위 같은 자리에 둔다 */
+/* 화면 탭(주변 | 내 충전소 | 고속도로). 모든 화면 맨 위 같은 자리에 둔다 */
 .mode-tabs {
   display: flex;
   gap: 4px;
@@ -2382,48 +2382,92 @@ html body {
   cursor: default;
 }
 
-/* ── 우리 단지 화면 ──────────────────────────── */
+/* ── 내 충전소 화면 ──────────────────────────── */
 .home-page {
   padding: 8px var(--gutter) 34px;
 }
 
-.home-current {
+/* 내 충전소 목록: 즐겨찾기마다 카드 한 장 */
+.fav-list {
+  display: grid;
+  gap: 12px;
   margin: 0 0 32px;
 }
 
-.home-current__name {
+.fav-card {
+  display: grid;
+  gap: 12px;
+  padding: 20px 20px 8px;
+  border-radius: 16px;
+  background: var(--canvas);
+}
+
+.fav-card__name {
   margin: 0;
   color: var(--ink);
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.35;
   word-break: keep-all;
   text-wrap: balance;
 }
 
-.home-current__addr {
-  margin: 4px 0 0;
+.fav-card__addr {
+  margin: -8px 0 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   color: var(--muted);
   font-size: 15px;
   word-break: keep-all;
 }
 
-.home-current__actions {
-  display: grid;
-  gap: 4px;
-  margin-top: 8px;
+.fav-card__actions {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 -12px;
 }
 
-/* 지우기는 되돌리기 어려운 동작이라 큰 버튼 대신 조용한 글자 버튼 */
-.home-current__remove {
+.fav-card__link {
   min-height: 44px;
   padding: 0 12px;
   border: 0;
   background: none;
-  color: var(--muted);
+  color: var(--brand-strong);
   font: inherit;
   font-size: 15px;
+  font-weight: 600;
+/* 빼기는 되돌리기 어려운 동작이라 조용한 글자 버튼 */
+.fav-card__link--quiet {
+  color: var(--muted);
   font-weight: 500;
+}
+
+.fav-empty {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 32px;
+  padding: 24px 20px 20px;
+  border-radius: 16px;
+  background: var(--canvas);
+}
+
+.fav-empty__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  word-break: keep-all;
+}
+
+.fav-empty__desc {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
   cursor: pointer;
 }
 
@@ -2450,31 +2494,39 @@ html body {
   word-break: keep-all;
 }
 
-/* 우리 단지 핀: 검은색, 다른 핀 위. 누르지 않는다(위 카드가 같은 정보를 보인다) */
-.nearby-pin--home {
+/* 내 충전소 핀: 검은색 + 별, 다른 핀 위. 필터와 상관없이 늘 그린다 */
+.nearby-pin--fav {
   --pin-color: #191f28;
-  cursor: default;
-  pointer-events: none;
-}
-
-.nearby-pin--home {
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.nearby-pin__house {
+/* 상세 시트 제목 옆 내 충전소 별(누르는 영역 44px) */
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+.sheet-star {
+  display: inline-flex;
   flex: none;
 }
 
-/* 우리 집 화면의 현황 카드 */
-.home-card {
-  display: grid;
-  gap: 12px;
-  margin-top: 16px;
-  padding: 20px;
-  border-radius: 16px;
-  background: var(--canvas);
+.sheet-star--on {
+  color: #ffc342;
+}
+
+.nearby-pin__star {
+  flex: none;
+/* 내 충전소 카드 안의 현황 */
+
+  color: #ffc342;
 }
 
 .home-card__count {

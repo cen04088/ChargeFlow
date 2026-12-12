@@ -15,11 +15,22 @@ import {
   type PinMode,
 } from "../lib/nearby";
 
-/** 우리 집 핀의 집 아이콘(탭의 집 아이콘과 같은 모양) */
-const HOUSE_SVG =
-  '<svg class="nearby-pin__house" width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
-  '<path d="M3 9 10 3l7 6v7.5a1 1 0 0 1-1 1h-3.5V12h-5v5.5H4a1 1 0 0 1-1-1V9Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
+/** 내 충전소 핀의 별 아이콘(탭의 별 아이콘과 같은 모양) */
+const STAR_SVG =
+  '<svg class="nearby-pin__star" width="16" height="16" viewBox="0 0 20 20" aria-hidden="true">' +
+  '<path d="m10 2.8 2.2 4.5 4.9.7-3.55 3.47.84 4.9L10 14.06l-4.39 2.3.84-4.9L2.9 8l4.9-.7L10 2.8Z" fill="currentColor"/>' +
   "</svg>";
+
+/** 내 충전소 별 핀 하나 */
+export interface FavoritePin {
+  id: number;
+  lat: number;
+  lng: number;
+  /** 빈 대수 글자(없으면 별만) */
+  label: string;
+  /** 읽어 줄 이름 */
+  name: string;
+}
 
 interface Point {
   lat: number;
@@ -44,11 +55,13 @@ interface NearbyMapProps {
   layoutKey?: string;
   /** 지도 위쪽에서 페이지 컨트롤(칩·토글)이 가리는 높이(px) — 그 자리의 핀은 점으로 줄인다 */
   topInset?: number;
-  /** 우리 단지 위치와 핀 글자 — 다른 핀보다 위에 검은 핀으로 그린다 */
-  home?: { lat: number; lng: number; label: string } | null;
+  /** 내 충전소 — 필터와 상관없이 다른 핀보다 위에 검은 별 핀으로 그린다 */
+  favorites?: FavoritePin[];
+  onFavoriteSelect?: (id: number) => void;
 }
 
 const MAX_PINS = 30;
+const EMPTY_FAVORITES: FavoritePin[] = [];
 /** 처음 화면에 들어오게 맞출 가까운 충전소 수 */
 const FIT_COUNT = 5;
 /** 지도 가장자리 여백(위·오른쪽·아래·왼쪽) — 핀이 잘리지 않게 */
@@ -131,14 +144,15 @@ export function NearbyMap({
   onMapTap,
   layoutKey = "",
   topInset = 0,
-  home = null,
+  favorites = EMPTY_FAVORITES,
+  onFavoriteSelect,
 }: NearbyMapProps) {
   const box = useRef<HTMLDivElement>(null);
   /* eslint-disable @typescript-eslint/no-explicit-any */
   const map = useRef<any>(null);
   const pins = useRef<Map<number, any>>(new Map());
   const meOverlay = useRef<any>(null);
-  const homeOverlay = useRef<any>(null);
+  const favOverlays = useRef<any[]>([]);
   /* eslint-enable @typescript-eslint/no-explicit-any */
   /** 핀 본체(.nearby-pin) — 오버레이 content는 좌표에 놓인 0×0 기준점이고 그 안에 든다 */
   const pinEls = useRef<Map<number, HTMLElement>>(new Map());
@@ -554,40 +568,59 @@ export function NearbyMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, me?.lat, me?.lng]);
 
-  // 우리 집 핀(검은색 집 아이콘 + 빈 대수, 누를 수 없음 — 우리 집 화면이 같은 정보를 보인다)
+  // 내 충전소 별 핀(검은색 + 별 + 빈 대수). 누르면 그 충전소를 연다
+  const onFavRef = useRef(onFavoriteSelect);
+  onFavRef.current = onFavoriteSelect;
+  const favKey = favorites.map((f) => `${f.id}:${f.lat}:${f.lng}:${f.label}`).join("|");
   useEffect(() => {
     const kakao = window.kakao;
     if (!ready || !map.current || !kakao) return;
-    homeOverlay.current?.setMap(null);
-    homeOverlay.current = null;
-    if (!home) return;
-    const anchor = document.createElement("div");
-    anchor.className = "nearby-pin-anchor";
-    const el = document.createElement("div");
-    el.className = "nearby-pin nearby-pin--home";
-    el.setAttribute("aria-hidden", "true");
-    // 집 아이콘은 고정 문자열, 빈 대수는 textContent로만 넣는다
-    el.innerHTML = HOUSE_SVG;
-    if (home.label) {
-      const t = document.createElement("span");
-      t.textContent = home.label;
-      el.appendChild(t);
-    }
-    anchor.appendChild(el);
-    const o = new kakao.maps.CustomOverlay({
-      position: new kakao.maps.LatLng(home.lat, home.lng),
-      content: anchor,
-      xAnchor: 0,
-      yAnchor: 0,
-      zIndex: 20,
+    const made = favorites.map((f) => {
+      const anchor = document.createElement("div");
+      anchor.className = "nearby-pin-anchor";
+      const el = document.createElement("div");
+      el.className = "nearby-pin nearby-pin--fav";
+      // 별 아이콘은 고정 문자열, 빈 대수는 textContent로만 넣는다
+      el.innerHTML = STAR_SVG;
+      if (f.label) {
+        const t = document.createElement("span");
+        t.textContent = f.label;
+        el.appendChild(t);
+      }
+      el.setAttribute("role", "button");
+      el.setAttribute("aria-label", `내 충전소 ${f.name}${f.label ? ` ${f.label} 비어 있음` : ""}`);
+      el.tabIndex = 0;
+      const open = () => {
+        pinTapAt.current = Date.now();
+        onFavRef.current?.(f.id);
+      };
+      el.addEventListener("click", open);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open();
+        }
+      });
+      anchor.appendChild(el);
+      const o = new kakao.maps.CustomOverlay({
+        position: new kakao.maps.LatLng(f.lat, f.lng),
+        content: anchor,
+        xAnchor: 0,
+        yAnchor: 0,
+        zIndex: 20,
+        clickable: true,
+      });
+      o.setMap(map.current);
+      return o;
     });
-    o.setMap(map.current);
-    homeOverlay.current = o;
+    favOverlays.current = made;
     return () => {
-      o.setMap(null);
+      made.forEach((o) => o.setMap(null));
+      favOverlays.current = [];
     };
+    // 내용 문자열로 비교한다(같은 값의 새 배열에는 다시 그리지 않는다)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, home?.lat, home?.lng, home?.label]);
+  }, [ready, favKey]);
 
   // 강조 표시(핀을 다시 그린 뒤에도 유지). 강조한 핀은 늘 글자·맨 위 — 겹침을 다시 정한다
   useEffect(() => {

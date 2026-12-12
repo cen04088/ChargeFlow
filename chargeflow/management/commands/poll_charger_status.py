@@ -35,9 +35,9 @@ from django.utils import timezone
 
 from chargeflow.models import (
     ChargerState, ChargerStatusLog, ChargingStation, CongestionNotifySubscription,
-    HighwayNodeCharger, HomeComplex, PollerStatus, PublicStation, StationCongestion, UserRoute,
+    HighwayNodeCharger, FavoriteStation, PollerStatus, PublicStation, StationCongestion, UserRoute,
 )
-from chargeflow.services import ev_api, home_alerts, toss_notify
+from chargeflow.services import ev_api, favorite_alerts, toss_notify
 from chargeflow.services.congestion import record_samples, recompute_all
 
 logger = logging.getLogger(__name__)
@@ -129,10 +129,10 @@ def _apply_items(items, tracked, now, *, create_for=None, log_for=None):
 
 
 def _public_ids():
-    """전국 충전소(PublicStation) 중 활성 statId. 공동주택(H0)은 우리 단지로 등록된 주소만 추적한다."""
+    """전국 충전소(PublicStation) 중 활성 statId. 공동주택(H0)은 내 충전소에 담긴 단지 주소만 추적한다."""
     active = PublicStation.objects.filter(is_active=True)
     ids = set(active.exclude(kind='H0').values_list('stat_id', flat=True))
-    addresses = set(HomeComplex.objects.values_list('address', flat=True))
+    addresses = set(FavoriteStation.objects.filter(kind=FavoriteStation.COMPLEX).values_list('ref', flat=True))
     if addresses:
         ids |= set(active.filter(kind='H0', address__in=addresses).values_list('stat_id', flat=True))
     return ids
@@ -258,7 +258,7 @@ def run_cycle(api_key, stdout, force_baseline=False, interval_sec=300, period=No
         or now - status.last_baseline_at > BASELINE_MAX_AGE
     )
     need_light = not need_full and (gap is None or gap > timedelta(minutes=period) - timedelta(seconds=30))
-    home_before = home_alerts.snapshot(now)  # 우리 단지 알림: 갱신 전 상태
+    fav_before = favorite_alerts.snapshot(now)  # 내 충전소 알림: 갱신 전 상태
 
     try:
         if need_full:
@@ -291,7 +291,7 @@ def run_cycle(api_key, stdout, force_baseline=False, interval_sec=300, period=No
     record_samples(now)
     _notify_cleared(transitions, now, stdout)
     _notify_favorites(transitions, now, stdout)
-    home_alerts.notify_completed(home_before, now, stdout)
+    favorite_alerts.notify_completed(fav_before, now, stdout)
 
     ChargerStatusLog.objects.filter(checked_at__lt=now - LOG_RETENTION).delete()
 

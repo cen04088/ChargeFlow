@@ -1,14 +1,15 @@
-import type { ComplexCandidate, HomeStatus } from "../api/types";
+import type { ComplexCandidate, Favorite, FavoriteStatus } from "../api/types";
 
-/** 서버 home.MIN_QUERY와 같다 */
+/** 서버 favorites.MIN_QUERY와 같다 */
 export const COMPLEX_MIN_QUERY = 2;
 
 export function canSearch(q: string): boolean {
   return q.trim().length >= COMPLEX_MIN_QUERY;
 }
 
-export function homeCountText(status: HomeStatus | null): string {
+export function favoriteCountText(status: FavoriteStatus | null): string {
   if (!status) return "상태 확인 필요";
+  if (status.matched === 0) return "내 차 설정에 맞는 충전기가 없어요";
   const base = `${status.available} / ${status.total}대 비어 있음`;
   return status.unknown ? `${base} · 확인 안 됨 ${status.unknown}대` : base;
 }
@@ -33,9 +34,19 @@ export function notifyButtonState(notify: {
   return notify.active ? "subscribed" : "subscribe";
 }
 
-export function homePinText(status: HomeStatus | null): string {
-  // 집 아이콘이 '우리 집'을 말해 주므로 글자는 빈 대수만
-  return status ? `${status.available}대` : "";
+/** 맞는 충전기가 없다고 확인된 곳만 알림을 막는다(상태를 모를 때는 켤 수 있음) */
+export function canNotify(f: Favorite): boolean {
+  return !f.status || f.status.matched > 0;
+}
+
+export function favoritePinText(status: FavoriteStatus | null): string {
+  // 별 아이콘이 '내 충전소'를 말해 주므로 글자는 빈 대수만
+  return status && status.matched > 0 ? `${status.available}대` : "";
+}
+
+/** 지도 검색 결과에서 별 핀과 겹치는 핀을 빼려고 쓰는 공용 충전소 stat_id */
+export function favoriteStatIds(list: Favorite[]): Set<string> {
+  return new Set(list.filter((f) => f.kind === "station").map((f) => f.ref));
 }
 
 export type ChargerSlot = "open" | "busy" | "off" | "unknown";
@@ -44,7 +55,7 @@ export const MAX_SLOTS = 24;
 
 /** 충전기 한 대를 칸 하나로: 빈 칸 → 충전 중 → 고장 → 확인 안 됨 */
 export function chargerSlots(
-  status: Pick<HomeStatus, "available" | "charging" | "offline" | "unknown"> | null,
+  status: Pick<FavoriteStatus, "available" | "charging" | "offline"> & { unknown?: number } | null,
   max: number = MAX_SLOTS,
 ): { slots: ChargerSlot[]; more: number } {
   if (!status) return { slots: [], more: 0 };
@@ -55,4 +66,22 @@ export function chargerSlots(
     ...Array<ChargerSlot>(status.unknown ?? 0).fill("unknown"),
   ];
   return { slots: all.slice(0, max), more: Math.max(0, all.length - max) };
+}
+
+/** 주변 지도를 이 즐겨찾기 중심으로 연다(공용 충전소면 상세 시트까지) */
+export interface FocusState {
+  center: { lat: number; lng: number };
+  label: string;
+  focusStatId?: string;
+}
+
+export function focusState(f: Favorite): FocusState | null {
+  const lat = Number(f.latitude);
+  const lng = Number(f.longitude);
+  if (f.latitude == null || f.longitude == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  return {
+    center: { lat, lng },
+    label: f.name,
+    ...(f.kind === "station" ? { focusStatId: f.ref } : {}),
+  };
 }

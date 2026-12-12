@@ -19,7 +19,7 @@ import { api } from "../api/client";
 import type { Direction, HighwayNode } from "../api/types";
 import { ErrorState } from "../components/ErrorState";
 import { HighwayPickerSheet } from "../components/HighwayPickerSheet";
-import { HomeComplexTabLink, ModeTabLabel, ModeTabs } from "../components/ModeTabs";
+import { FavoritesTabLink, ModeTabLabel, ModeTabs } from "../components/ModeTabs";
 import {
   NearbyListSheet,
   type SheetToggleBy,
@@ -295,7 +295,7 @@ function StartView() {
         <h1 className="sr-only">고속도로 휴게소</h1>
         <ModeTabs
           current="highway"
-          links={{ nearby: <HomeLink from={from} />, home: <HomeComplexTabLink /> }}
+          links={{ nearby: <HomeLink from={from} />, favorites: <FavoritesTabLink /> }}
         />
         {/* 고르기 버튼은 한 곳에만: 찾는 중에는 여기, 다 찾고 나면 아래 안내 카드에 */}
         {phase === "deciding" && (
@@ -788,7 +788,7 @@ function RouteView({ code }: { code: string }) {
       <h1 className="sr-only">{hw?.name ?? "고속도로 휴게소"}</h1>
       <ModeTabs
         current="highway"
-        links={{ nearby: <HomeLink from={nav.from} />, home: <HomeComplexTabLink /> }}
+        links={{ nearby: <HomeLink from={nav.from} />, favorites: <FavoritesTabLink /> }}
       />
       <div className="nearby-controls" role="group" aria-label="노선과 방향">
         <Button

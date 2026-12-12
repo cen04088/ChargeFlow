@@ -6,8 +6,10 @@ import type {
   Connector,
   Direction,
   Highway,
-  HomeResponse,
+  FavoriteKind,
+  FavoritesResponse,
   NearbyResponse,
+  NearbyStation,
   NearbyStationsResponse,
   NodeListResponse,
   NotifySubscription,
@@ -123,15 +125,27 @@ export const api = {
       "GET",
       `/complexes/search/?q=${encodeURIComponent(q.trim())}`,
     ),
-  myHome: () => request<HomeResponse>("GET", "/me/home/"),
-  registerHome: (address: string) =>
-    request<HomeResponse>("PUT", "/me/home/", { address, consent: true }),
-  deleteHome: () => request<void>("DELETE", "/me/home/"),
-  subscribeHome: () =>
-    request<{ active: boolean; deliverable: boolean }>("POST", "/me/home/notify/"),
-  unsubscribeHome: () => request<void>("DELETE", "/me/home/notify/"),
-  answerHomeFeedback: (id: number, hadSpot: boolean) =>
-    request<void>("POST", "/me/home/feedback/", { id, had_spot: hadSpot }),
+  myStations: (minKw = 0) =>
+    request<FavoritesResponse>("GET", `/me/favorites/${minKw ? `?min_kw=${minKw}` : ""}`),
+  addMyStation: (kind: FavoriteKind, ref: string, consent = false) =>
+    request<FavoritesResponse>("POST", "/me/favorites/", {
+      kind,
+      ref,
+      ...(consent ? { consent: true } : {}),
+    }),
+  removeMyStation: (id: number) => request<void>("DELETE", `/me/favorites/${id}/`),
+  subscribeMyStation: (id: number, minKw = 0) =>
+    request<{ active: boolean; deliverable: boolean }>("POST", `/me/favorites/${id}/notify/`, {
+      min_kw: minKw,
+    }),
+  unsubscribeMyStation: (id: number) => request<void>("DELETE", `/me/favorites/${id}/notify/`),
+  answerMyStationFeedback: (id: number, hadSpot: boolean) =>
+    request<void>("POST", "/me/favorites/feedback/", { id, had_spot: hadSpot }),
+  publicStation: (statId: string, minKw = 0) =>
+    request<NearbyStation>(
+      "GET",
+      `/public-stations/${encodeURIComponent(statId)}/${minKw ? `?min_kw=${minKw}` : ""}`,
+    ),
 
   myRoutes: () => request<UserRoutesResponse>("GET", "/me/routes/"),
   recordVisit: (raId: number) =>

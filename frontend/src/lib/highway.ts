@@ -1,4 +1,4 @@
-import { chargerSlots } from "./home";
+import { chargerSlots } from "./favorites";
 import type {
   BypassStation,
   Congestion,

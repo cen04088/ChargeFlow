@@ -1,4 +1,4 @@
-import type { ChargerSlot } from "../lib/home";
+import type { ChargerSlot } from "../lib/favorites";
 
 const SLOT_LABEL: Record<ChargerSlot, string> = {
   open: "빈 칸",
