@@ -103,6 +103,24 @@ class PollerTests(Fixture):
             poller._apply_items([item('ST1', c, '3') for c in ('01', '02', '03')], {'ST1'}, timezone.now())
         self.assertEqual(list(ChargerState.objects.filter(stat_id='ST1').values_list('stat', flat=True)), ['3'] * 3)
 
+    def test_unchanged_chargers_are_not_rewritten(self):
+        item1 = {'statId': 'ST1', 'chgerId': '01', 'stat': '2', 'statUpdDt': '20261119120000', 'zcode': '41'}
+        poller._apply_items([item1], {'ST1'}, timezone.now())
+        first = ChargerState.objects.get(stat_id='ST1', charger_id='01').synced_at
+
+        # 같은 상태가 다시 오면 UPDATE 쿼리 자체가 없어야 한다
+        with mock.patch.object(ChargerState.objects, 'bulk_update') as bulk_update:
+            poller._apply_items([item1], {'ST1'}, timezone.now())
+        self.assertEqual(bulk_update.call_args.args[0], [])
+        self.assertEqual(ChargerState.objects.get(stat_id='ST1', charger_id='01').synced_at, first)
+
+        # 상태가 바뀌면 갱신되고 로그도 남는다
+        changed = dict(item1, stat='3', statUpdDt='20261119121000')
+        poller._apply_items([changed], {'ST1'}, timezone.now())
+        row = ChargerState.objects.get(stat_id='ST1', charger_id='01')
+        self.assertEqual(row.stat, '3')
+        self.assertEqual(ChargerStatusLog.objects.filter(stat_id='ST1', stat='3').count(), 1)
+
     def test_apply_items_accepts_generator(self):
         gen = (i for i in [item('ST1', '01', '2')])
         poller._apply_items(gen, {'ST1'}, timezone.now())

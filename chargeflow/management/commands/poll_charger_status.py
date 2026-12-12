@@ -99,16 +99,22 @@ def _apply_items(items, tracked, now, *, create_for=None, log_for=None):
         # 같은 충전기의 더 오래된 이벤트가 늦게 와도 최신 상태를 덮지 않는다
         if row.stat_updated_at and updated_at and updated_at < row.stat_updated_at:
             continue
-        if zcode and not row.zcode:
-            row.zcode = zcode
-        if chger_type:
-            row.chger_type = chger_type
+        new_values = {
+            'stat':            stat,
+            'stat_updated_at': updated_at or row.stat_updated_at,
+            'charging_since':  since,
+            'chger_type':      chger_type or row.chger_type,
+            'zcode':           row.zcode or zcode,
+        }
+        # 값이 하나도 안 바뀐 충전기는 다시 쓰지 않는다.
+        # (매 주기 4만여 줄을 통째로 고쳐 쓰면 Supabase 무료의 Disk IO 한도를 넘긴다)
+        if all(getattr(row, field) == value for field, value in new_values.items()):
+            continue
         if row.stat != stat and stat_id in log_for:
             logs.append(ChargerStatusLog(stat_id=stat_id, charger_id=charger_id, stat=stat))
-        row.stat            = stat
-        row.stat_updated_at = updated_at or row.stat_updated_at
-        row.charging_since  = since
-        row.synced_at       = now
+        for field, value in new_values.items():
+            setattr(row, field, value)
+        row.synced_at = now
         if row.pk:
             to_update[row.pk] = row
 
