@@ -34,7 +34,8 @@ export function notifyButtonState(notify: {
 }
 
 export function homePinText(status: HomeStatus | null): string {
-  return status ? `우리 단지 ${status.available}대` : "우리 단지";
+  // 집 아이콘이 '우리 집'을 말해 주므로 글자는 빈 대수만
+  return status ? `${status.available}대` : "";
 }
 
 export type ChargerSlot = "open" | "busy" | "off" | "unknown";

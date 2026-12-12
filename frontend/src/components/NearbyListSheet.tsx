@@ -76,6 +76,8 @@ export function NearbyListSheet({
   const bodyId = useId();
 
   const [openH, setOpenH] = useState(0);
+  /** 펼친 내용의 실제 높이(손잡이 + 본문). 목록이 짧으면 펼친 높이를 여기까지 줄인다 */
+  const [contentH, setContentH] = useState(0);
   const [peekH, setPeekH] = useState(0);
   /** 끄는 중의 위치(translateY px, 0 = 펼침). null이면 끄는 중이 아니다 */
   const [dragY, setDragY] = useState<number | null>(null);
@@ -113,6 +115,37 @@ export function NearbyListSheet({
     };
   }, []);
 
+  // 내용 높이: 본문 자식들의 높이 합 + 본문 위아래 여백 + 손잡이. 결과가 바뀔 때마다 다시 잰다
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    const handle = headRef.current?.querySelector(".nearby-sheet__handle") ?? null;
+    if (!body) return;
+    const measure = () => {
+      const cs = getComputedStyle(body);
+      const inner = Array.from(body.children).reduce(
+        (sum, el) => sum + el.getBoundingClientRect().height,
+        0,
+      );
+      const pad = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+      const grip = handle?.getBoundingClientRect().height ?? 44;
+      if (inner > 0) setContentH(Math.ceil(inner + pad + grip));
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(measure);
+    Array.from(body.children).forEach((el) => ro.observe(el));
+    const mo = new MutationObserver(() => {
+      ro.disconnect();
+      Array.from(body.children).forEach((el) => ro.observe(el));
+      measure();
+    });
+    mo.observe(body, { childList: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+    };
+  }, []);
+
   // 접힌 높이: 손잡이 + peek의 실제 높이. 펼친 동안은 peek가 숨으므로 재지 않는다
   useLayoutEffect(() => {
     const head = headRef.current;
@@ -141,7 +174,8 @@ export function NearbyListSheet({
     else body.setAttribute("inert", "");
   }, [open]);
 
-  const height = Math.max(openH, peekH);
+  // 펼친 높이는 최대 openH, 목록이 짧으면 내용 높이까지만(아래 빈 공백을 남기지 않는다)
+  const height = Math.max(contentH > 0 ? Math.min(openH, contentH) : openH, peekH);
   const range = Math.max(0, height - peekH);
   const restY = open ? 0 : range;
   const y = dragY ?? restY;

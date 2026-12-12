@@ -106,7 +106,7 @@ export default function HomeComplexPage() {
   const pick = async (c: ComplexCandidate) => {
     if (saving) return;
     const ok = await openConfirm({
-      title: `${c.name}을 우리 단지로 등록할까요?`,
+      title: `${c.name}을 우리 집으로 등록할까요?`,
       description:
         "빈자리를 보여 드리고 충전이 끝나면 알려 드리기 위해 이 단지를 저장해요. 언제든 지울 수 있어요.",
       confirmButton: "등록하기",
@@ -119,7 +119,7 @@ export default function HomeComplexPage() {
       const r = await api.registerHome(c.address);
       setHome(r.complex);
       setQuery("");
-      openToast("우리 단지로 등록했어요");
+      openToast("우리 집으로 등록했어요");
     } catch (e) {
       openToast(e instanceof Error ? e.message : "잠시 후 다시 시도해 주세요");
     } finally {
@@ -129,7 +129,7 @@ export default function HomeComplexPage() {
 
   const remove = async () => {
     const ok = await openConfirm({
-      title: "우리 단지 등록을 지울까요?",
+      title: "우리 집 등록을 지울까요?",
       description: "저장된 단지와 알림 신청이 함께 지워져요.",
       confirmButton: "지우기",
       cancelButton: "취소",
@@ -139,7 +139,7 @@ export default function HomeComplexPage() {
     try {
       await api.deleteHome();
       setHome(null);
-      openToast("우리 단지 등록을 지웠어요");
+      openToast("우리 집 등록을 지웠어요");
     } catch (e) {
       openToast(e instanceof Error ? e.message : "잠시 후 다시 시도해 주세요");
     }
@@ -153,7 +153,7 @@ export default function HomeComplexPage() {
   return (
     <main className="page">
       <div className="nearby-intro">
-        <h1 className="sr-only">우리 단지</h1>
+        <h1 className="sr-only">우리 집</h1>
         <ModeTabs
           current="home"
           links={{
@@ -201,7 +201,7 @@ export default function HomeComplexPage() {
 
         <section className="home-search" aria-labelledby="home-search-title">
           <h2 className="home-search__title" id="home-search-title">
-            {home ? "다른 단지로 바꾸기" : "우리 단지 찾기"}
+            {home ? "다른 단지로 바꾸기" : "우리 집 단지 찾기"}
           </h2>
           {!home && (
             <p className="home-search__desc">

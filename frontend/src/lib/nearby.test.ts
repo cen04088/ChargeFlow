@@ -216,8 +216,8 @@ test("isDotLevel", () => {
   expect(isDotLevel(7)).toBe(true);
 });
 test("rowCaption marks ultra-fast", () => {
-  expect(rowCaption(st({ distance_km: 1.2, power_kw: 200, checked_at: iso(NOW) }), NOW)).toBe("약 1.2km · 200kW 초급속");
-  expect(rowCaption(st({ distance_km: 1.2, power_kw: 100, checked_at: iso(NOW) }), NOW)).toBe("약 1.2km · 100kW");
+  expect(rowCaption(st({ distance_km: 1.2, power_kw: 200, checked_at: iso(NOW) }))).toBe("약 1.2km · 200kW 초급속");
+  expect(rowCaption(st({ distance_km: 1.2, power_kw: 100, checked_at: iso(NOW) }))).toBe("약 1.2km · 100kW");
 });
 test("sheetRows returns every row of the chosen group", () => {
   const all = [1, 2, 3, 4, 5].map((id) => st({ id }));
@@ -226,10 +226,10 @@ test("sheetRows returns every row of the chosen group", () => {
     .toMatchObject({ fallback: "full", rows: [{ id: 1 }] });
   expect(sheetRows([])).toEqual({ rows: [], fallback: false });
 });
-test("rowCaption hides fresh check time", () => {
-  expect(rowCaption(st({ distance_km: 1.2, power_kw: 100, checked_at: iso(NOW - 10 * 60000) }), NOW)).toBe("약 1.2km · 100kW");
-  expect(rowCaption(st({ distance_km: 0.4, power_kw: 200, checked_at: iso(NOW - 125 * 60000) }), NOW)).toBe("약 400m · 200kW 초급속 · 2시간 전 확인");
-  expect(rowCaption(st({ checked_at: null }), NOW)).toBe("약 1.2km · 100kW");
+test("rowCaption never shows the status-change time", () => {
+  expect(rowCaption(st({ distance_km: 1.2, power_kw: 100, checked_at: iso(NOW - 10 * 60000) }))).toBe("약 1.2km · 100kW");
+  expect(rowCaption(st({ distance_km: 0.4, power_kw: 200, checked_at: iso(NOW - 125 * 60000) }))).toBe("약 400m · 200kW 초급속");
+  expect(rowCaption(st({ checked_at: null }))).toBe("약 1.2km · 100kW");
 });
 test("checkedText", () => {
   expect(checkedText(iso(NOW - 20000), NOW)).toBe("방금 확인");
@@ -304,6 +304,6 @@ test("빈 곳 핀만 속도별 색 클래스를 받는다", () => {
 });
 
 test("완속 충전소 줄에는 '완속'을 붙인다", () => {
-  expect(rowCaption(st({ speed: "slow", power_kw: 7 }), NOW)).toBe("약 1.2km · 7kW 완속");
-  expect(rowCaption(st(), NOW)).not.toContain("완속");
+  expect(rowCaption(st({ speed: "slow", power_kw: 7 }))).toBe("약 1.2km · 7kW 완속");
+  expect(rowCaption(st())).not.toContain("완속");
 });

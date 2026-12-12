@@ -742,20 +742,7 @@ html body {
   line-height: 1.15;
 }
 
-/* 상세 시트의 빈 충전기 상자: 핀·목록과 같은 상태색. 바탕은 같은 색 계열의 옅은 색,
-   숫자는 한 단계 진한 상태색(바탕 대비 6.8 / 6.1 / 9.6 : 1, 설명 글씨 --muted는 6.2 이상) */
-.sheet-availability--available {
-  background: #e7f5ee;
-}
-
-.sheet-availability--full {
-  background: #fff2e3;
-}
-
-.sheet-availability--unavailable {
-  background: #eef0f3;
-}
-
+/* 상세 시트의 빈 충전기 상자: 바탕은 우리 집 카드와 같은 중립색, 숫자만 한 단계 진한 상태색 */
 .sheet-availability--available .sheet-availability__count strong {
   color: var(--state-available-strong);
 }
@@ -1002,9 +989,26 @@ html body {
   margin: 8px var(--gutter) 0;
 }
 
+/* 지도 위 줄의 속도 칩: 테두리 상자 없이 칩만 */
+.speed-chips--map {
+  flex: 0 0 auto;
+  margin: 0;
+  pointer-events: auto;
+}
+
+/* 상자가 없으니 지도 위에서 읽히도록 칩마다 흰 바탕과 옅은 그림자 */
+.speed-chips--map .speed-chip > div:first-child {
+  box-shadow: 0 1px 4px rgba(0, 23, 51, 0.18);
+}
+
+.speed-chips--map .speed-chip:not(.speed-chip--on) > div:first-child {
+  background: #fff;
+}
+
+/* TDS 칩은 왼쪽 슬롯이 있으면 왼쪽 여백을 0으로 둔다 — 점 왼쪽에 오른쪽 여백만큼 채워 가운데로 */
 .speed-dot {
   display: inline-block;
-  margin-right: 4px;
+  margin: 0 4px 0 12px;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -2453,7 +2457,17 @@ html body {
   pointer-events: none;
 }
 
-/* 주변 지도 맨 위 우리 단지 카드 */
+.nearby-pin--home {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.nearby-pin__house {
+  flex: none;
+}
+
+/* 우리 집 화면의 현황 카드 */
 .home-card {
   display: grid;
   gap: 12px;

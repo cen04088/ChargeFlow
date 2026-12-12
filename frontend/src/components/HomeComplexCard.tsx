@@ -4,7 +4,6 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { HomeComplex } from "../api/types";
 import { chargerSlots, notifyButtonState } from "../lib/home";
-import { checkedText } from "../lib/nearby";
 import { logClick } from "../lib/toss";
 import { ChargerSlots } from "./ChargerSlots";
 
@@ -23,7 +22,6 @@ export function HomeComplexCard({
   const [busy, setBusy] = useState(false);
   const state = notifyButtonState(home.notify);
   const status = home.status;
-  const checked = status ? checkedText(status.checked_at, Date.now()) : "";
   const { slots, more } = chargerSlots(status);
 
   const toggle = async () => {
@@ -50,11 +48,10 @@ export function HomeComplexCard({
   const meta = [
     status?.charging ? `충전 중 ${status.charging}대` : "",
     status?.unknown ? `확인 안 됨 ${status.unknown}대` : "",
-    checked,
   ].filter(Boolean);
 
   return (
-    <section className="home-card" aria-label="우리 단지 현황">
+    <section className="home-card" aria-label="우리 집 충전기 현황">
       {status ? (
         <p className="home-card__count">
           <strong

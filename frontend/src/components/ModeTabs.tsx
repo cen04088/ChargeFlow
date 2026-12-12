@@ -7,7 +7,7 @@ const ORDER: Mode[] = ["nearby", "home", "highway"];
 
 const LABEL: Record<Mode, string> = {
   nearby: "주변",
-  home: "우리 단지",
+  home: "우리 집",
   highway: "고속도로",
 };
 

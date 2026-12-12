@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { NearbyStation } from "../api/types";
 import { loadKakaoMaps } from "../lib/kakao";
+
 import {
   declutterPins,
   isDotLevel,
@@ -13,6 +14,12 @@ import {
   shouldRefitForInset,
   type PinMode,
 } from "../lib/nearby";
+
+/** 우리 집 핀의 집 아이콘(탭의 집 아이콘과 같은 모양) */
+const HOUSE_SVG =
+  '<svg class="nearby-pin__house" width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">' +
+  '<path d="M3 9 10 3l7 6v7.5a1 1 0 0 1-1 1h-3.5V12h-5v5.5H4a1 1 0 0 1-1-1V9Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
+  "</svg>";
 
 interface Point {
   lat: number;
@@ -547,7 +554,7 @@ export function NearbyMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, me?.lat, me?.lng]);
 
-  // 우리 단지 핀(검은색, 누를 수 없음 — 카드가 같은 정보를 보인다)
+  // 우리 집 핀(검은색 집 아이콘 + 빈 대수, 누를 수 없음 — 우리 집 화면이 같은 정보를 보인다)
   useEffect(() => {
     const kakao = window.kakao;
     if (!ready || !map.current || !kakao) return;
@@ -559,7 +566,13 @@ export function NearbyMap({
     const el = document.createElement("div");
     el.className = "nearby-pin nearby-pin--home";
     el.setAttribute("aria-hidden", "true");
-    el.textContent = home.label;
+    // 집 아이콘은 고정 문자열, 빈 대수는 textContent로만 넣는다
+    el.innerHTML = HOUSE_SVG;
+    if (home.label) {
+      const t = document.createElement("span");
+      t.textContent = home.label;
+      el.appendChild(t);
+    }
     anchor.appendChild(el);
     const o = new kakao.maps.CustomOverlay({
       position: new kakao.maps.LatLng(home.lat, home.lng),

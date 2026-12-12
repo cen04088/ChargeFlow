@@ -4,7 +4,6 @@ import { formatKm } from "./format";
 export const LIST_INITIAL = 3;
 
 const STORAGE_KEY = "nearby:last-location";
-const STALE_MIN = 30;
 
 /** 서버 in_korea와 같은 범위 */
 const KOREA_LAT = [33.0, 38.7] as const;
@@ -156,13 +155,11 @@ export function checkedText(iso: string | null, now: number): string {
   return `${Math.floor(min / 60)}시간 전 확인`;
 }
 
-export function rowCaption(s: NearbyStation, now: number): string {
-  const base = `약 ${formatKm(s.distance_km)} · ${s.power_kw}kW${
+/** 목록 줄 둘째 줄: 거리 · 출력(완속·초급속 표시). 상태 변경 시각은 보이지 않는다 */
+export function rowCaption(s: NearbyStation): string {
+  return `약 ${formatKm(s.distance_km)} · ${s.power_kw}kW${
     s.speed === "slow" ? " 완속" : isUltraFast(s) ? " 초급속" : ""
   }`;
-  if (!s.checked_at) return base;
-  const min = (now - new Date(s.checked_at).getTime()) / 60000;
-  return min > STALE_MIN ? `${base} · ${checkedText(s.checked_at, now)}` : base;
 }
 
 /** 빈 곳이 없을 때 대신 보여 주는 목록 종류: 충전 중 → 이용 불가 순 */

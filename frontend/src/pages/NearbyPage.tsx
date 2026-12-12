@@ -294,7 +294,7 @@ export default function NearbyPage() {
       // 단지 중심으로 찾는다. 위치는 받되(파란 점) 지도를 옮기지 않는다
       void locate(false);
       ++locSeq.current;
-      setRegionName("우리 단지");
+      setRegionName("우리 집");
       searchFrom(homeCenter, "region", true);
       return;
     }
@@ -483,7 +483,7 @@ export default function NearbyPage() {
           type="2RowTypeA"
           top={s.name}
           topProps={{ fontWeight: "bold" }}
-          bottom={rowCaption(s, Date.now())}
+          bottom={rowCaption(s)}
           bottomProps={{
             typography: "t6",
             color: "var(--muted)",
@@ -717,6 +717,7 @@ export default function NearbyPage() {
       {SPEED_OPTIONS.map((o) => (
         <ChipItem
           key={o.value}
+          className={o.value === speed ? "speed-chip speed-chip--on" : "speed-chip"}
           selected={o.value === speed}
           left={
             o.value === "all" ? undefined : (
@@ -802,14 +803,15 @@ export default function NearbyPage() {
                   ]
                     .filter(Boolean)
                     .join(", ")}`
-                : "충전 규격과 속도 고르기"
+                : "충전 조건 고르기"
             }
             aria-haspopup="dialog"
             onClick={openPicker}
           >
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              {/* 깔때기(필터) 모양: 충전 규격·최소 출력을 고른다 */}
               <path
-                d="M13.5 2.5 5 13.5h6l-1 8 8.5-11h-6l1-8Z"
+                d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5Z"
                 stroke="currentColor"
                 strokeWidth="2"
                 strokeLinejoin="round"
@@ -857,10 +859,7 @@ export default function NearbyPage() {
           {mapLayout ? (
             <>
               <div ref={setTopRowEl} className="nearby-map-top">
-                <div className="speed-chips speed-chips--map glass">{speedChips}</div>
-                {view.kind === "list" && (
-                  <p className="nearby-chip glass">{summaryText(stations)}</p>
-                )}
+                <div className="speed-chips speed-chips--map">{speedChips}</div>
               </div>
 
               {/* 위쪽 줄과 접힌 시트 사이에 오른쪽으로 쌓는다. 자리가 모자라면 "내 위치"부터 숨긴다

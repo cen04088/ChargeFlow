@@ -40,10 +40,10 @@ test("알림 버튼 상태", () => {
 });
 
 test("단지 핀 글자", () => {
-  expect(homePinText(null)).toBe("우리 단지");
+  expect(homePinText(null)).toBe("");
   expect(
     homePinText({ available: 2, charging: 4, offline: 0, total: 6, state: "available", checked_at: "" }),
-  ).toBe("우리 단지 2대");
+  ).toBe("2대");
 });
 
 test("충전기 칸: 빈 칸 → 충전 중 → 고장 → 확인 안 됨 순서, 많으면 자른다", () => {

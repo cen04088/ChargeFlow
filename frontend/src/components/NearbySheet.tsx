@@ -2,9 +2,11 @@ import { BottomSheet, Paragraph } from "@toss/tds-mobile";
 import { adaptive } from "@toss/tds-colors";
 
 import type { NearbyStation } from "../api/types";
-import { checkedText, countText } from "../lib/nearby";
+import { chargerSlots } from "../lib/home";
+import { countText } from "../lib/nearby";
 import { connectorName } from "../lib/store";
 import { logClick, openDirections } from "../lib/toss";
+import { ChargerSlots } from "./ChargerSlots";
 import { SheetHeading } from "./SheetHeading";
 
 function Detail({ label, value }: { label: string; value: string }) {
@@ -28,8 +30,6 @@ export function NearbySheet({
   station: NearbyStation | null;
   onClose: () => void;
 }) {
-  const checked = s && checkedText(s.checked_at, Date.now());
-
   return (
     <BottomSheet
       open={s != null}
@@ -72,7 +72,16 @@ export function NearbySheet({
                   : ` · ${s.available} / ${s.total}대`}
               </span>
             </div>
-            <p>{checked ? `${checked} · 참고용` : "현장과 다를 수 있어요."}</p>
+            {/* 우리 집 화면과 같은 충전기 칸: 한 대 = 칸 하나 */}
+            <ChargerSlots
+              {...chargerSlots({
+                available: s.available,
+                charging: s.charging,
+                offline: s.offline,
+                unknown: Math.max(0, s.total - s.available - s.charging - s.offline),
+              })}
+            />
+            <p>공공데이터라 현장과 다를 수 있어요</p>
           </div>
           <Detail
             label="충전기"
