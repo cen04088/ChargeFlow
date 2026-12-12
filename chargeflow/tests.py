@@ -121,6 +121,21 @@ class PollerTests(Fixture):
         self.assertEqual(row.stat, '3')
         self.assertEqual(ChargerStatusLog.objects.filter(stat_id='ST1', stat='3').count(), 1)
 
+    def test_heartbeat_only_refreshes_report_time_every_30_minutes(self):
+        base = {'statId': 'ST1', 'chgerId': '01', 'stat': '2', 'zcode': '41'}
+        poller._apply_items([dict(base, statUpdDt='20261119120000')], {'ST1'}, timezone.now())
+
+        # 상태는 그대로, 보고 시각만 10분 뒤 → 저장하지 않음
+        poller._apply_items([dict(base, statUpdDt='20261119121000')], {'ST1'}, timezone.now())
+        row = ChargerState.objects.get(stat_id='ST1', charger_id='01')
+        self.assertEqual(row.stat_updated_at, ev_api.parse_stat_updated('20261119120000'))
+
+        # 30분 이상 지난 보고는 반영해 '확인 시각'이 너무 낡지 않게 한다
+        poller._apply_items([dict(base, statUpdDt='20261119123000')], {'ST1'}, timezone.now())
+        row.refresh_from_db()
+        self.assertEqual(row.stat_updated_at, ev_api.parse_stat_updated('20261119123000'))
+        self.assertEqual(ChargerStatusLog.objects.filter(stat_id='ST1').count(), 1)
+
     def test_apply_items_accepts_generator(self):
         gen = (i for i in [item('ST1', '01', '2')])
         poller._apply_items(gen, {'ST1'}, timezone.now())
