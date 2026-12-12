@@ -177,6 +177,9 @@ export interface NotifySubscription {
 
 export type NearbyState = "available" | "full" | "unavailable";
 
+/** 주변 검색의 충전 속도 조건 */
+export type Speed = "all" | "fast" | "slow";
+
 export interface NearbyStation {
   id: number;
   stat_id: string;
@@ -194,6 +197,8 @@ export interface NearbyStation {
   offline: number;
   total: number;
   state: NearbyState;
+  /** 급속 충전기가 한 대라도 있으면 fast */
+  speed: "fast" | "slow";
   checked_at: string | null;
 }
 
@@ -203,4 +208,51 @@ export interface NearbyStationsResponse {
   stations: NearbyStation[];
   /** 결과가 비었을 때만 의미: 서버가 충전 상태 정보를 받지 못하고 있다 */
   feed_stale: boolean;
+}
+
+/** 아파트 충전기 찾기 결과 한 줄 — 같은 주소의 공동주택 충전소 묶음 */
+export interface ComplexCandidate {
+  address: string;
+  name: string;
+  latitude: string;
+  longitude: string;
+  stat_ids: string[];
+  station_count: number;
+  charger_count: number;
+  slow_count: number;
+}
+
+/** 내 충전소 빈 대수 — 내 차 설정(커넥터·최소 출력)에 맞는 충전기만 센다 */
+export interface FavoriteStatus {
+  available: number;
+  charging: number;
+  offline: number;
+  /** 하루 넘게 상태 보고가 없는 대수 */
+  unknown: number;
+  /** 상태를 확인한 대수(분모) */
+  total: number;
+  /** 내 차에 맞는 충전기 수. 0이면 맞는 충전기가 없다 */
+  matched: number;
+}
+
+export type FavoriteKind = "station" | "complex";
+
+export interface Favorite {
+  id: number;
+  kind: FavoriteKind;
+  /** station: stat_id, complex: 단지 주소 */
+  ref: string;
+  name: string;
+  address: string;
+  latitude: string | null;
+  longitude: string | null;
+  /** 충전소가 사라졌거나 상태를 판정할 수 없으면 null */
+  status: FavoriteStatus | null;
+  notify: { active: boolean; deliverable: boolean };
+}
+
+export interface FavoritesResponse {
+  favorites: Favorite[];
+  pending_feedback: { id: number; notified_at: string; name: string } | null;
+  max: number;
 }

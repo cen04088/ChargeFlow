@@ -36,6 +36,11 @@ urlpatterns = [
          views.NearbyStationsView.as_view(),
          name='stations-nearby'),
 
+    # 아파트 충전기 찾기(내 충전소)
+    path('complexes/search/',
+         views.ComplexSearchView.as_view(),
+         name='complex-search'),
+
     # 충전소 상세
     path('stations/<int:pk>/',
          views.StationDetailView.as_view(),
@@ -71,6 +76,21 @@ urlpatterns = [
     path('me/routes/<int:ra_node_id>/notify/',
          views.UserRouteNotifyView.as_view(),
          name='user-route-notify'),
+    path('me/favorites/',
+         views.FavoritesView.as_view(),
+         name='me-favorites'),
+    path('me/favorites/feedback/',
+         views.FavoriteFeedbackView.as_view(),
+         name='me-favorites-feedback'),
+    path('me/favorites/<int:pk>/',
+         views.FavoriteDetailView.as_view(),
+         name='me-favorite'),
+    path('me/favorites/<int:pk>/notify/',
+         views.FavoriteNotifyView.as_view(),
+         name='me-favorite-notify'),
+    path('public-stations/<str:stat_id>/',
+         views.PublicStationDetailView.as_view(),
+         name='public-station-detail'),
     path('me/settings/',
          views.UserSettingView.as_view(),
          name='user-settings'),

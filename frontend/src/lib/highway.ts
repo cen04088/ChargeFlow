@@ -1,3 +1,4 @@
+import { chargerSlots } from "./favorites";
 import type {
   BypassStation,
   Congestion,
@@ -144,4 +145,17 @@ export function saveLastHighway(code: string, dir: Direction): void {
   } catch {
     // 저장 실패는 무시
   }
+}
+
+/** 휴게소 줄에 그리는 충전기 칸 수의 상한(이름 아래 한 줄) */
+export const RA_MAX_SLOTS = 12;
+
+/** 휴게소 충전기 칸. 전체 대수 중 상태를 모르는 것은 '확인 안 됨' 칸 */
+export function congestionSlots(c: Congestion | null | undefined) {
+  if (!c || c.total == null) return chargerSlots(null);
+  const available = c.available ?? 0;
+  const charging = c.charging ?? 0;
+  const offline = c.offline ?? 0;
+  const unknown = Math.max(0, c.total - available - charging - offline);
+  return chargerSlots({ available, charging, offline, unknown }, RA_MAX_SLOTS);
 }

@@ -1,9 +1,13 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 
-export type Mode = "nearby" | "highway";
+export type Mode = "nearby" | "favorites" | "highway";
+
+const ORDER: Mode[] = ["nearby", "favorites", "highway"];
 
 const LABEL: Record<Mode, string> = {
-  nearby: "주변 충전소",
+  nearby: "주변",
+  favorites: "내 충전소",
   highway: "고속도로",
 };
 
@@ -18,6 +22,17 @@ function ModeIcon({ mode }: { mode: Mode }) {
           strokeLinejoin="round"
         />
         <circle cx="10" cy="8.3" r="1.8" fill="currentColor" />
+      </svg>
+    );
+  if (mode === "favorites")
+    return (
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <path
+          d="m10 2.8 2.2 4.5 4.9.7-3.55 3.47.84 4.9L10 14.06l-4.39 2.3.84-4.9L2.9 8l4.9-.7L10 2.8Z"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
       </svg>
     );
   return (
@@ -38,21 +53,38 @@ export function ModeTabLabel({ mode }: { mode: Mode }) {
   );
 }
 
+/** 내 충전소 화면으로 가는 탭 링크 — 어느 화면에서나 같다 */
+export function FavoritesTabLink({ onClick }: { onClick?: () => void }) {
+  return (
+    <Link to="/favorites" className="mode-tab press" onClick={onClick}>
+      <ModeTabLabel mode="favorites" />
+    </Link>
+  );
+}
+
 /**
- * 화면 맨 위의 두 칸 탭(주변 충전소 | 고속도로). 홈과 고속도로 화면에서 같은 자리에 둔다.
- * 지금 화면 쪽은 채워서 보여 주고, 다른 쪽은 화면마다 뒤로가기 처리가 달라 링크를 받아서 그린다
+ * 화면 맨 위의 세 칸 탭(주변 | 내 충전소 | 고속도로). 모든 화면에서 같은 자리에 둔다.
+ * 지금 화면 칸은 채워서 보여 주고, 다른 칸은 화면마다 뒤로가기 처리가 달라 링크를 받아서 그린다
  * (링크에는 className="mode-tab press"를 준다).
  */
-export function ModeTabs({ current, other }: { current: Mode; other: ReactNode }) {
-  const here = (
-    <span className="mode-tab mode-tab--on" aria-current="page">
-      <ModeTabLabel mode={current} />
-    </span>
-  );
+export function ModeTabs({
+  current,
+  links,
+}: {
+  current: Mode;
+  links: Partial<Record<Mode, ReactNode>>;
+}) {
   return (
     <nav className="mode-tabs" aria-label="화면 바꾸기">
-      {current === "nearby" ? here : other}
-      {current === "nearby" ? other : here}
+      {ORDER.map((mode) =>
+        mode === current ? (
+          <span key={mode} className="mode-tab mode-tab--on" aria-current="page">
+            <ModeTabLabel mode={mode} />
+          </span>
+        ) : (
+          <Fragment key={mode}>{links[mode]}</Fragment>
+        ),
+      )}
     </nav>
   );
 }

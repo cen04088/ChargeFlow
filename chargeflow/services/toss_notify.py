@@ -12,6 +12,8 @@ POST https://apps-in-toss-api.toss.im/api-partner/v1/apps-in-toss/messenger/send
   TOSS_MTLS_CERT / TOSS_MTLS_KEY   PEM 내용 그대로, 또는 PEM 파일 경로
   TOSS_TEMPLATE_CONGESTION_CLEARED 혼잡 해소 알림 템플릿 코드 (변수: restAreaName)
   TOSS_TEMPLATE_FAVORITE_STATUS    즐겨찾기 상태 알림 템플릿 코드 (변수: restAreaName, statusLabel)
+  TOSS_TEMPLATE_HOME_CHARGE_DONE   내 충전소 충전 완료 알림 템플릿 코드 (변수: complexName = 충전소·단지 이름)
+                                   문구: "{이름}에서 충전이 완료된 곳이 있어요" (자리가 비었다고 단정하지 않는다)
 """
 import json
 import logging
@@ -107,3 +109,10 @@ def send_favorite_status_message(user_key, ra_node, status_label):
     """즐겨찾기 휴게소의 상태가 바뀌었음을 알린다. 보냈으면 True."""
     return _send(user_key, 'TOSS_TEMPLATE_FAVORITE_STATUS',
                  {'restAreaName': ra_node.name, 'statusLabel': status_label}, ra_node.name)
+
+
+def send_charge_done_message(user_key, name):
+    """내 충전소에서 충전이 끝난 충전기가 생겼음을 알린다. 보냈으면 True.
+    템플릿 변수 complexName에 즐겨찾기 이름(충전소 또는 단지)을 넣는다."""
+    return _send(user_key, 'TOSS_TEMPLATE_HOME_CHARGE_DONE',
+                 {'complexName': name}, name)

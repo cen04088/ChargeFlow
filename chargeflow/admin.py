@@ -85,3 +85,19 @@ class CongestionNotifySubscriptionAdmin(admin.ModelAdmin):
 @admin.register(PollerStatus)
 class PollerStatusAdmin(admin.ModelAdmin):
     list_display = ['key', 'last_status_at', 'last_baseline_at', 'updated_at']
+
+
+from .models import FavoriteAlertFeedback, FavoriteStation  # noqa: E402
+
+
+@admin.register(FavoriteStation)
+class FavoriteStationAdmin(admin.ModelAdmin):
+    list_display  = ['user_key', 'kind', 'name', 'notify_active', 'created_at']
+    list_filter   = ['kind', 'notify_active']
+    search_fields = ['name', 'address', 'ref']
+
+
+@admin.register(FavoriteAlertFeedback)
+class FavoriteAlertFeedbackAdmin(admin.ModelAdmin):
+    list_display = ['user_key', 'name', 'notified_at', 'had_spot', 'answered_at']
+    list_filter  = ['had_spot']

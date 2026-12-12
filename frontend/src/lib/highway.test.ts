@@ -216,3 +216,15 @@ test("raAriaLabel: 이름 + 상태 단어 + 빈 대수 문구", () => {
   expect(raAriaLabel("망향휴게소", cg({ level: "unknown", label: "정보 없음" }))).toBe("망향휴게소 정보 없음");
   expect(raAriaLabel("망향휴게소", undefined)).toBe("망향휴게소 정보 없음");
 });
+
+test("휴게소 충전기 칸: 모르는 대수는 확인 안 됨, 상한을 넘으면 자른다", async () => {
+  const { congestionSlots } = await import("./highway");
+  const c = { available: 2, charging: 1, offline: null, total: 5 } as Congestion;
+  expect(congestionSlots(c)).toEqual({ slots: ["open", "open", "busy", "unknown", "unknown"], more: 0 });
+  expect(congestionSlots(null)).toEqual({ slots: [], more: 0 });
+  expect(congestionSlots({ available: null, charging: null, offline: null, total: null } as Congestion))
+    .toEqual({ slots: [], more: 0 });
+  const big = congestionSlots({ available: 20, charging: 0, offline: 0, total: 20 } as Congestion);
+  expect(big.slots).toHaveLength(12);
+  expect(big.more).toBe(8);
+});

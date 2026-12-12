@@ -468,6 +468,15 @@ body {
   --pin-color: var(--state-unavailable-strong);
 }
 
+/* 빈 곳 핀은 속도별 색: 급속 파랑, 완속 초록(기본 --state-available) */
+.nearby-pin--available.nearby-pin--fast {
+  --pin-color: var(--brand-primary);
+}
+
+.nearby-pin--available.nearby-pin--fast.nearby-pin--focus {
+  --pin-color: var(--brand-deep);
+}
+
 /* 점(축소했거나 다른 핀과 겹칠 때): 보이는 점은 지름 14px(흰 테두리 2px 포함), 고리 없이 옅은 그림자.
    투명한 44×44 영역이 그대로 터치를 받고, 그 가운데(= 점의 가운데)가 좌표에 온다 */
 .nearby-pin--dot {
@@ -733,20 +742,7 @@ html body {
   line-height: 1.15;
 }
 
-/* 상세 시트의 빈 충전기 상자: 핀·목록과 같은 상태색. 바탕은 같은 색 계열의 옅은 색,
-   숫자는 한 단계 진한 상태색(바탕 대비 6.8 / 6.1 / 9.6 : 1, 설명 글씨 --muted는 6.2 이상) */
-.sheet-availability--available {
-  background: #e7f5ee;
-}
-
-.sheet-availability--full {
-  background: #fff2e3;
-}
-
-.sheet-availability--unavailable {
-  background: #eef0f3;
-}
-
+/* 상세 시트의 빈 충전기 상자: 바탕은 내 충전소 카드와 같은 중립색, 숫자만 한 단계 진한 상태색 */
 .sheet-availability--available .sheet-availability__count strong {
   color: var(--state-available-strong);
 }
@@ -868,7 +864,7 @@ html body {
   outline-offset: 2px;
 }
 
-/* 화면 탭(주변 충전소 | 고속도로). 홈과 고속도로 화면 맨 위 같은 자리에 둔다 */
+/* 화면 탭(주변 | 내 충전소 | 고속도로). 모든 화면 맨 위 같은 자리에 둔다 */
 .mode-tabs {
   display: flex;
   gap: 4px;
@@ -910,7 +906,9 @@ html body {
   margin: 0;
 }
 
+/* 세 칸이 아이콘 버튼 둘과 한 줄에 들어가도록 글자 길이만큼 나눠 가진다 */
 .nearby-top .mode-tab {
+  flex: 1 1 auto;
   font-size: 16px;
   padding-inline: 4px;
 }
@@ -943,7 +941,7 @@ html body {
 }
 
 /* 좁은 화면에서는 탭의 아이콘을 빼고 글자만 둔다(한 줄 유지) */
-@media (max-width: 400px) {
+@media (max-width: 480px) {
   .nearby-top .mode-tab svg {
     display: none;
   }
@@ -977,6 +975,51 @@ html body {
   color: var(--ink);
   font-size: 17px;
   font-weight: 700;
+}
+
+.charge-settings__note {
+  margin: -4px 0 10px;
+  color: var(--muted);
+  font-size: 15px;
+  word-break: keep-all;
+}
+
+/* 지도 위 줄 아래의 속도 칩(전체 · 급속 · 완속) */
+.speed-chips {
+  margin: 8px var(--gutter) 0;
+}
+
+/* 지도 위 줄의 속도 칩: 테두리 상자 없이 칩만 */
+.speed-chips--map {
+  flex: 0 0 auto;
+  margin: 0;
+  pointer-events: auto;
+}
+
+/* 상자가 없으니 지도 위에서 읽히도록 칩마다 흰 바탕과 옅은 그림자 */
+.speed-chips--map .speed-chip > div:first-child {
+  box-shadow: 0 1px 4px rgba(0, 23, 51, 0.18);
+}
+
+.speed-chips--map .speed-chip:not(.speed-chip--on) > div:first-child {
+  background: #fff;
+}
+
+/* TDS 칩은 왼쪽 슬롯이 있으면 왼쪽 여백을 0으로 둔다 — 점 왼쪽에 오른쪽 여백만큼 채워 가운데로 */
+.speed-dot {
+  display: inline-block;
+  margin: 0 4px 0 12px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.speed-dot--fast {
+  background: var(--brand-primary);
+}
+
+.speed-dot--slow {
+  background: var(--state-available);
 }
 
 .charge-settings__title:not(:first-child) {
@@ -1215,6 +1258,16 @@ html body {
   justify-content: flex-end;
   align-items: flex-end;
   pointer-events: none;
+}
+
+/* 주변 화면: 찾기는 왼쪽 아래, 내 위치는 오른쪽 아래 */
+.nearby-map-float--row {
+  flex-direction: row;
+  justify-content: space-between;
+}
+
+.nearby-map-float--row .nearby-map-btn--me {
+  margin-left: auto;
 }
 
 .nearby-map-float .nearby-map-btn {
@@ -2047,14 +2100,15 @@ html body {
   font-size: 22px;
   font-weight: 700;
   line-height: 1.35;
-  letter-spacing: -0.025em;
+  letter-spacing: -0.01em;
 }
 
-.strip-head p {
-  margin: 2px 0 0;
+.strip-head__order {
+  margin-left: 8px;
   color: var(--muted);
   font-size: 15px;
-  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0;
 }
 
 /* 작은 지도 창(누르면 지도 보기) */
@@ -2095,6 +2149,9 @@ html body {
 
 .strip {
   --strip-x: 74px;
+  /* 목록의 도로 띠는 차분한 아스팔트색 — 색은 휴게소 상태 고리가 맡는다(지도 위 노선은 주황 그대로) */
+  --road: #e5e8eb;
+  --road-edge: #d1d6db;
   margin: 0 0 8px;
   padding: 0;
   list-style: none;
@@ -2253,7 +2310,12 @@ html body {
 }
 
 .strip-ra__sub {
-  margin-top: 2px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 4px;
+  margin-top: 4px;
   color: var(--muted);
   font-size: 15px;
   line-height: 1.35;
@@ -2281,29 +2343,304 @@ html body {
   color: var(--brand-deep);
 }
 
-/* 띠 머리줄의 내 위치 버튼: 위치가 없으면 브랜드색, 있으면 옅게(다시 재기) */
+/* 띠 머리줄의 내 위치 버튼: 회색 알약(보이는 높이 36px, 누르는 영역 44px).
+   위치가 없으면 브랜드색 글자, 있으면 회색(다시 재기) */
 .strip-locate {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  margin: 0 0 -8px;
-  padding: 0;
+  gap: 4px;
+  height: 36px;
+  margin: 10px 0 0;
+  padding: 0 12px 0 10px;
   border: 0;
-  background: none;
+  border-radius: 18px;
+  background: var(--canvas);
   font: inherit;
   font-size: 15px;
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1;
   color: var(--brand-strong);
   cursor: pointer;
 }
 
+.strip-locate::after {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+
 .strip-locate--quiet {
   color: var(--muted);
-  font-weight: 500;
 }
 
 .strip-locate[aria-disabled="true"] {
   opacity: 0.65;
   cursor: default;
+}
+
+/* ── 내 충전소 화면 ──────────────────────────── */
+.home-page {
+  padding: 8px var(--gutter) 34px;
+}
+
+/* 내 충전소 목록: 즐겨찾기마다 카드 한 장 */
+.fav-list {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 32px;
+}
+
+.fav-card {
+  display: grid;
+  gap: 8px;
+  padding: 12px 20px 2px;
+  border-radius: 16px;
+  background: var(--canvas);
+}
+
+.fav-card__name {
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.35;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+.fav-card__head {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin-right: -12px;
+}
+
+.fav-card__head .fav-card__name {
+  flex: 1;
+  min-width: 0;
+  padding-top: 8px;
+}
+
+/* 이름 옆 알림 종: 켜면 브랜드색으로 채움 */
+.fav-bell {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.fav-bell--on {
+  color: var(--brand-strong);
+}
+
+.fav-card__addr {
+  margin: -10px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  word-break: keep-all;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 빈 대수와 충전기 칸을 한 줄에: 칸이 길면 다음 줄로 */
+.fav-card__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-height: 40px;
+}
+
+.fav-card__status .charger-slots {
+  flex: 0 0 auto;
+  max-width: 100%;
+  margin-left: auto;
+  justify-content: flex-end;
+}
+
+.fav-card__actions {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 -12px;
+}
+
+.fav-card__link {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--brand-strong);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* 빼기는 되돌리기 어려운 동작이라 조용한 글자 버튼 */
+.fav-card__link--quiet {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.fav-empty {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 32px;
+  padding: 24px 20px 20px;
+  border-radius: 16px;
+  background: var(--canvas);
+}
+
+.fav-empty__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 18px;
+  font-weight: 700;
+  word-break: keep-all;
+}
+
+.fav-empty__desc {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+.home-search__title {
+  margin: 0;
+  color: var(--ink);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.home-search__desc {
+  margin: 6px 0 14px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.55;
+  word-break: keep-all;
+}
+
+/* 내 충전소 핀: 검은색 + 별, 다른 핀 위. 필터와 상관없이 늘 그린다 */
+.nearby-pin--fav {
+  --pin-color: #191f28;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+/* 상세 시트 제목 옆 내 충전소 별(누르는 영역 44px) */
+.sheet-star {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.sheet-star--on {
+  color: #ffc342;
+}
+
+.nearby-pin__star {
+  flex: none;
+  color: #ffc342;
+}
+
+/* 내 충전소 카드 안의 현황 */
+
+.home-card__count {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  color: var(--ink);
+}
+
+.home-card__big {
+  font-size: 40px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.home-card__big--open {
+  color: var(--state-available);
+}
+
+.home-card__of {
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 충전기 한 대 = 칸 하나. 빈 칸 초록, 충전 중 진회색, 고장 연회색, 확인 안 됨 점선 */
+.charger-slots {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.charger-slot {
+  width: 20px;
+  height: 28px;
+  border-radius: 4px;
+  background: #4e5968;
+}
+
+.charger-slots--sm {
+  gap: 2px;
+}
+
+.charger-slots--sm .charger-slot {
+  width: 8px;
+  height: 14px;
+  border-radius: 2px;
+}
+
+.charger-slot--open {
+  background: var(--state-available);
+}
+
+.charger-slot--off {
+  background: #d1d6db;
+}
+
+.charger-slot--unknown {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px #b0b8c1;
+}
+
+.charger-slots__more {
+  margin-left: 4px;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.home-card__meta {
+  margin: 0;
+  color: var(--muted);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all;
 }

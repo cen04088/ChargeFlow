@@ -4,7 +4,6 @@ import { formatKm } from "./format";
 export const LIST_INITIAL = 3;
 
 const STORAGE_KEY = "nearby:last-location";
-const STALE_MIN = 30;
 
 /** 서버 in_korea와 같은 범위 */
 const KOREA_LAT = [33.0, 38.7] as const;
@@ -44,6 +43,19 @@ export function countText(s: NearbyStation): string {
 
 export function isUltraFast(s: NearbyStation): boolean {
   return s.power_kw >= ULTRA_FAST_KW;
+}
+
+/** 핀 클래스: 상태별 색, 빈 곳이면 속도별 색(급속 파랑·완속 초록) */
+export function pinClass(
+  s: NearbyStation,
+  opts: { focused?: boolean; dot?: boolean } = {},
+): string {
+  return (
+    `nearby-pin nearby-pin--${s.state}` +
+    (s.state === "available" ? ` nearby-pin--${s.speed === "slow" ? "slow" : "fast"}` : "") +
+    (opts.focused ? " nearby-pin--focus" : "") +
+    (opts.dot ? " nearby-pin--dot" : "")
+  );
 }
 
 export function pinLabel(s: NearbyStation, mode: PinMode): string {
@@ -143,13 +155,11 @@ export function checkedText(iso: string | null, now: number): string {
   return `${Math.floor(min / 60)}시간 전 확인`;
 }
 
-export function rowCaption(s: NearbyStation, now: number): string {
-  const base = `약 ${formatKm(s.distance_km)} · ${s.power_kw}kW${
-    isUltraFast(s) ? " 초급속" : ""
+/** 목록 줄 둘째 줄: 거리 · 출력(완속·초급속 표시). 상태 변경 시각은 보이지 않는다 */
+export function rowCaption(s: NearbyStation): string {
+  return `약 ${formatKm(s.distance_km)} · ${s.power_kw}kW${
+    s.speed === "slow" ? " 완속" : isUltraFast(s) ? " 초급속" : ""
   }`;
-  if (!s.checked_at) return base;
-  const min = (now - new Date(s.checked_at).getTime()) / 60000;
-  return min > STALE_MIN ? `${base} · ${checkedText(s.checked_at, now)}` : base;
 }
 
 /** 빈 곳이 없을 때 대신 보여 주는 목록 종류: 충전 중 → 이용 불가 순 */
@@ -244,4 +254,23 @@ export function saveLastLocation(lat: number, lng: number): void {
   } catch {
     // 저장 실패는 무시
   }
+}
+
+/** 별 핀으로 따로 그리는 내 충전소는 검색 결과 핀·목록에서 뺀다(같은 충전소가 두 번 보이지 않게) */
+export function withoutFavorites(stations: NearbyStation[], favIds: Set<string>): NearbyStation[] {
+  if (favIds.size === 0) return stations;
+  return stations.filter((s) => !favIds.has(s.stat_id));
+}
+
+/**
+ * 열린 시트에 보일 충전소. 목록의 같은 충전소가 있으면 최신 값으로 바꾸되,
+ * 즐겨찾기(별 핀·지도에서 보기)로 연 시트는 칩 필터 없는 값이라 그대로 둔다.
+ */
+export function liveSheetStation(
+  sheet: NearbyStation | null,
+  stations: NearbyStation[] | undefined,
+  unfiltered: boolean,
+): NearbyStation | null {
+  if (!sheet || unfiltered) return sheet;
+  return stations?.find((s) => s.id === sheet.id) ?? sheet;
 }

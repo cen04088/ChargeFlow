@@ -181,7 +181,8 @@ class ChargerState(models.Model):
 
 
 class PublicStation(models.Model):
-    """전국 급속(50kW 이상) 충전소 — statId 단위. 내 주변 빈 급속충전소 검색용."""
+    """전국 충전소 — statId 단위. 급속(50kW 이상)·완속·공동주택(H0)을 모두 담는다.
+    주변 검색은 공동주택과 이용 제한 충전소를 빼고, 내 충전소의 아파트 단지는 공동주택만 쓴다."""
 
     stat_id       = models.CharField(max_length=20, unique=True)
     name          = models.CharField(max_length=100)
@@ -192,14 +193,19 @@ class PublicStation(models.Model):
     open_hours    = models.CharField(max_length=50, blank=True)
     connectors    = models.CharField(max_length=40, blank=True)  # "combo,chademo" 형식
     power_kw      = models.PositiveSmallIntegerField()           # 최대 출력
-    charger_count = models.PositiveSmallIntegerField()           # 50kW 이상 대수
+    charger_count = models.PositiveSmallIntegerField()           # 전체 대수
+    fast_count    = models.PositiveSmallIntegerField(default=0)  # 50kW 이상 대수
+    slow_count    = models.PositiveSmallIntegerField(default=0)  # 50kW 미만 대수
+    kind          = models.CharField(max_length=4, blank=True)   # API kind (H0 = 공동주택)
+    limited       = models.BooleanField(default=False)           # API limitYn == 'Y' (이용 제한)
     is_active     = models.BooleanField(default=True)
     updated_at    = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name        = '전국 급속 충전소'
-        verbose_name_plural = '전국 급속 충전소 목록'
-        indexes             = [models.Index(fields=['latitude', 'longitude'])]
+        verbose_name        = '전국 충전소'
+        verbose_name_plural = '전국 충전소 목록'
+        indexes             = [models.Index(fields=['latitude', 'longitude']),
+                               models.Index(fields=['kind', 'address'])]
 
     def __str__(self):
         return f'{self.stat_id} {self.name}'
@@ -367,3 +373,54 @@ class CongestionNotifySubscription(models.Model):
     def __str__(self):
         state = '활성' if self.is_active else '완료/해지'
         return f'{self.user_key} ← {self.ra_node.name} [{state}]'
+
+class FavoriteStation(models.Model):
+    """내 충전소: 사용자가 별을 단 공용 충전소(stat_id) 또는 아파트 단지(공동주택 충전소 주소 묶음).
+    이름·주소·좌표는 별 단 순간의 값을 복사해 둔다. 충전 완료 알림 신청 필드를 함께 둔다."""
+
+    STATION = 'station'
+    COMPLEX = 'complex'
+    KIND_CHOICES = [(STATION, '충전소'), (COMPLEX, '아파트 단지')]
+
+    user_key             = models.CharField(max_length=128, db_index=True)
+    kind                 = models.CharField(max_length=10, choices=KIND_CHOICES)
+    ref                  = models.CharField(max_length=200)  # station: stat_id, complex: 주소
+    name                 = models.CharField(max_length=100)
+    address              = models.CharField(max_length=200, blank=True)
+    latitude             = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    longitude            = models.DecimalField(max_digits=10, decimal_places=7, null=True, blank=True)
+    consented_at         = models.DateTimeField(null=True, blank=True)  # 아파트 단지 저장 동의
+    created_at           = models.DateTimeField(auto_now_add=True)
+    notify_active        = models.BooleanField(default=False)
+    notify_subscribed_at = models.DateTimeField(null=True, blank=True)  # 만료 계산 기준
+    notify_min_kw        = models.PositiveSmallIntegerField(default=0)  # 신청 때 받은 최소 출력
+    notified_at          = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name        = '내 충전소'
+        verbose_name_plural = '내 충전소 목록'
+        unique_together     = ('user_key', 'kind', 'ref')
+        ordering            = ['created_at', 'id']
+
+    def __str__(self):
+        return f'{self.user_key} ★ {self.name}'
+
+
+class FavoriteAlertFeedback(models.Model):
+    """알림 뒤 '실제로 자리가 있었나요?' 응답 — 알림 규칙을 다듬는 데 쓴다."""
+
+    user_key    = models.CharField(max_length=128, db_index=True)
+    favorite    = models.ForeignKey(FavoriteStation, null=True, blank=True, on_delete=models.SET_NULL,
+                                    related_name='feedbacks')
+    name        = models.CharField(max_length=100)
+    notified_at = models.DateTimeField()
+    had_spot    = models.BooleanField(null=True, blank=True)
+    answered_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        verbose_name        = '내 충전소 알림 응답'
+        verbose_name_plural = '내 충전소 알림 응답 목록'
+        ordering            = ['-notified_at']
+
+    def __str__(self):
+        return f'{self.user_key} {self.notified_at:%m-%d %H:%M} → {self.had_spot}'

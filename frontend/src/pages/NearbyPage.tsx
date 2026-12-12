@@ -11,15 +11,23 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 
 import { ApiError, api } from "../api/client";
-import type { NearbyStation, NearbyStationsResponse } from "../api/types";
+import type {
+  Favorite,
+  NearbyStation,
+  NearbyStationsResponse,
+} from "../api/types";
 import { ConnectorPicker } from "../components/ConnectorPicker";
 import { ErrorState } from "../components/ErrorState";
 import {
   NearbyListSheet,
   type SheetToggleBy,
 } from "../components/NearbyListSheet";
-import { ModeTabLabel, ModeTabs } from "../components/ModeTabs";
-import { NearbyMap } from "../components/NearbyMap";
+import {
+  FavoritesTabLink,
+  ModeTabLabel,
+  ModeTabs,
+} from "../components/ModeTabs";
+import { NearbyMap, type FavoritePin } from "../components/NearbyMap";
 import { NearbySheet } from "../components/NearbySheet";
 import { PlaceSearch } from "../components/PlaceSearch";
 import { SheetHeading } from "../components/SheetHeading";
@@ -31,13 +39,18 @@ import {
   saveLastLocation,
   summaryText,
   type Region,
+  withoutFavorites,
+  liveSheetStation,
 } from "../lib/nearby";
+import { favoritePinText, favoriteStatIds } from "../lib/favorites";
 import type { Place } from "../lib/placeSearch";
 import {
   MIN_POWER_OPTIONS,
+  SPEED_OPTIONS,
   connectorName,
   useConnector,
   useMinPower,
+  useSpeed,
 } from "../lib/store";
 import { useElementHeight } from "../lib/useElementHeight";
 import { getLocation, logClick, logScreen } from "../lib/toss";
@@ -78,10 +91,25 @@ export default function NearbyPage() {
   toastRef.current = openToast;
   const [connector] = useConnector();
   const [minKw] = useMinPower();
+  const [speed, saveSpeed] = useSpeed();
   const navigate = useNavigate();
   const location = useLocation();
-  const cameFromHighway =
-    (location.state as { from?: string } | null)?.from === "highway";
+  const navState = location.state as {
+    from?: string;
+    center?: { lat: number; lng: number };
+    /** 내 충전소 "지도에서 보기": 지역 이름 자리에 보일 이름, 열 공용 충전소 */
+    label?: string;
+    focusStatId?: string;
+  } | null;
+  const cameFromHighway = navState?.from === "highway";
+  /** 내 충전소 "지도에서 보기"로 왔다 — 그 충전소 중심으로 연다 */
+  const [homeCenter] = useState(() => {
+    const c = navState?.center;
+    return c && Number.isFinite(c.lat) && Number.isFinite(c.lng) ? c : null;
+  });
+  /** 내 충전소 — 지도에 늘 별 핀으로 그린다 */
+  const [favorites, setFavorites] = useState<Favorite[]>([]);
+  const [favBusy, setFavBusy] = useState(false);
 
   /** 지도 중심 — 내 위치를 받았거나 지역을 골랐을 때만 바뀐다 */
   const [center, setCenter] = useState<Point | null>(null);
@@ -118,6 +146,8 @@ export default function NearbyPage() {
   const [setMeBtnEl, meBtnH] = useElementHeight<HTMLButtonElement>();
   const [setHereBtnEl, hereBtnH] = useElementHeight<HTMLButtonElement>();
   const [sheet, setSheet] = useState<NearbyStation | null>(null);
+  // 즐겨찾기로 연 시트(칩 필터 없는 값)인지
+  const sheetUnfiltered = useRef(false);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   // 비동기 콜백에서 최신 값을 읽기 위한 ref
@@ -126,6 +156,8 @@ export default function NearbyPage() {
   connectorRef.current = connector;
   const minKwRef = useRef(minKw);
   minKwRef.current = minKw;
+  const speedRef = useRef(speed);
+  speedRef.current = speed;
   const hasResult = useRef(false);
   const searchSeq = useRef(0);
   const locSeq = useRef(0);
@@ -144,12 +176,15 @@ export default function NearbyPage() {
       setError(null);
     }
     try {
-      const kw = minKwRef.current;
+      const sp = speedRef.current;
+      // 최소 출력 조건은 완속에는 적용하지 않는다
+      const kw = sp === "slow" ? 0 : minKwRef.current;
       const raw = await api.nearbyStations(
         p.lat,
         p.lng,
         connectorRef.current,
         kw,
+        sp,
       );
       if (id !== searchSeq.current) return;
       // 서버가 출력 조건을 모르는 버전이어도 화면에는 조건에 맞는 곳만 보인다
@@ -160,9 +195,7 @@ export default function NearbyPage() {
       setResult(r);
       setError(null);
       // 열려 있는 시트는 새 값으로, 목록에서 사라졌으면 마지막 값 그대로
-      setSheet((prev) =>
-        prev ? (r.stations.find((s) => s.id === prev.id) ?? prev) : prev,
-      );
+      setSheet((prev) => liveSheetStation(prev, r.stations, sheetUnfiltered.current));
     } catch (e) {
       if (id !== searchSeq.current || silent) return;
       const err = e instanceof Error ? e : new Error(String(e));
@@ -263,16 +296,24 @@ export default function NearbyPage() {
   // 첫 진입: 지난번 위치가 있으면 그걸로 먼저 채우고, 현재 위치를 받는다
   useEffect(() => {
     logScreen("nearby");
+    if (homeCenter) {
+      // 단지 중심으로 찾는다. 위치는 받되(파란 점) 지도를 옮기지 않는다
+      void locate(false);
+      ++locSeq.current;
+      setRegionName(navState?.label || "내 충전소");
+      searchFrom(homeCenter, "region", true);
+      return;
+    }
     const last = loadLastLocation();
     if (last) searchFrom(last, "last", true);
     void locate(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 충전 규격이나 최소 출력이 바뀌면 같은 기준점으로 다시 찾는다
-  const prevFilter = useRef(`${connector}|${minKw}`);
+  // 충전 규격·최소 출력·속도가 바뀌면 같은 기준점으로 다시 찾는다
+  const prevFilter = useRef(`${connector}|${minKw}|${speed}`);
   useEffect(() => {
-    const key = `${connector}|${minKw}`;
+    const key = `${connector}|${minKw}|${speed}`;
     if (prevFilter.current === key) return;
     prevFilter.current = key;
     const p = originRef.current;
@@ -280,7 +321,87 @@ export default function NearbyPage() {
       setExpanded(false);
       void search(p);
     }
-  }, [connector, minKw, search]);
+  }, [connector, minKw, speed, search]);
+
+  // 내 충전소: 처음과 60초마다 상태를 받는다(실패는 조용히 넘긴다 — 별 핀만 안 보인다)
+  const minKwForFav = useRef(minKw);
+  minKwForFav.current = minKw;
+  const loadFavorites = useCallback(() => {
+    api.myStations(minKwForFav.current).then(
+      (r) => setFavorites(r.favorites),
+      () => {},
+    );
+  }, []);
+  useEffect(() => {
+    loadFavorites();
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") loadFavorites();
+    }, REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [loadFavorites]);
+  // 내 차 설정이 바뀌면 별 핀의 빈 대수도 다시 센다
+  useEffect(() => {
+    loadFavorites();
+  }, [connector, minKw, loadFavorites]);
+
+  const favIds = favoriteStatIds(favorites);
+  const favPins: FavoritePin[] = favorites.flatMap((f) =>
+    f.latitude && f.longitude
+      ? [{ id: f.id, lat: Number(f.latitude), lng: Number(f.longitude), label: favoritePinText(f.status), name: f.name }]
+      : [],
+  );
+
+  /** 공용 충전소를 필터와 상관없이 열어 상세 시트를 띄운다 */
+  const openPublicStation = useCallback(
+    (statId: string) => {
+      api.publicStation(statId, minKwForFav.current).then(
+        (st) => {
+          sheetUnfiltered.current = true;
+          setSheet(st);
+        },
+        () => openToast("충전소 정보를 받지 못했어요"),
+      );
+    },
+    [openToast],
+  );
+
+  // "지도에서 보기"로 공용 충전소를 골라 왔으면 상세를 연다(한 번)
+  const focusStatId = navState?.focusStatId;
+  useEffect(() => {
+    if (focusStatId) openPublicStation(focusStatId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const openFavoritePin = (id: number) => {
+    const f = favorites.find((x) => x.id === id);
+    if (!f) return;
+    logClick("nearby_favorite_open", { kind: f.kind });
+    if (f.kind === "station") openPublicStation(f.ref);
+    else navigate("/favorites");
+  };
+
+  const toggleFavorite = async (st: NearbyStation) => {
+    if (favBusy) return;
+    const fav = favorites.find((f) => f.kind === "station" && f.ref === st.stat_id);
+    setFavBusy(true);
+    try {
+      if (fav) {
+        logClick("nearby_favorite_remove");
+        await api.removeMyStation(fav.id);
+        setFavorites((list) => list.filter((f) => f.id !== fav.id));
+        openToast("내 충전소에서 뺐어요");
+      } else {
+        logClick("nearby_favorite_add");
+        const r = await api.addMyStation("station", st.stat_id);
+        setFavorites(r.favorites);
+        openToast("내 충전소에 넣었어요");
+      }
+    } catch (e) {
+      openToast(e instanceof Error ? e.message : "잠시 후 다시 시도해 주세요");
+    } finally {
+      setFavBusy(false);
+    }
+  };
 
   // 화면이 보이는 동안 60초마다 조용히 새로 받는다
   useEffect(() => {
@@ -335,6 +456,7 @@ export default function NearbyPage() {
 
   const openStation = (s: NearbyStation, from: "pin" | "list") => {
     logClick("nearby_station_open", { from, station_id: s.id });
+    sheetUnfiltered.current = false;
     setSheet(s);
   };
 
@@ -391,9 +513,7 @@ export default function NearbyPage() {
   }, [viewKind]);
 
   // 열린 시트는 최신 목록의 같은 충전소를 보여 준다
-  const liveSheet = sheet
-    ? (result?.stations.find((s) => s.id === sheet.id) ?? sheet)
-    : null;
+  const liveSheet = liveSheetStation(sheet, result?.stations, sheetUnfiltered.current);
 
   const showMap =
     !mapFailed &&
@@ -424,7 +544,7 @@ export default function NearbyPage() {
           type="2RowTypeA"
           top={s.name}
           topProps={{ fontWeight: "bold" }}
-          bottom={rowCaption(s, Date.now())}
+          bottom={rowCaption(s)}
           bottomProps={{
             typography: "t6",
             color: "var(--muted)",
@@ -495,7 +615,7 @@ export default function NearbyPage() {
         {view.kind === "none" && (
           <div className="nearby-message">
             <p className="nearby-message__title">
-              30km 안에 급속충전소가 없어요
+              30km 안에 충전소가 없어요
             </p>
             <p className="nearby-message__desc">{noneDesc(mapFailed)}</p>
           </div>
@@ -578,29 +698,18 @@ export default function NearbyPage() {
   /** 접힌 시트에 보이는 줄: 가장 가까운 빈 곳, 또는 지금 상태의 안내 제목 */
   const peekBody =
     peek.kind === "station" ? (
+      // 가까운 곳은 지도 핀으로 보이니 접힌 시트에는 목록 버튼만 둔다
       <div className="nearby-peek">
-        <p className="nearby-peek__label">{peek.label}</p>
-        <div
-          className={
-            liveSheet?.id === peek.station.id
-              ? "nearby-peek__row row-focused"
-              : "nearby-peek__row"
-          }
-        >
-          {stationRow(peek.station)}
+        <div className="nearby-peek__action">
+          <Button
+            size="large"
+            variant="weak"
+            display="full"
+            onClick={openListFromButton}
+          >
+            {`빈 곳 ${peek.more + 1}곳 목록 보기`}
+          </Button>
         </div>
-        {peek.more > 0 && (
-          <div className="nearby-peek__action">
-            <Button
-              size="large"
-              variant="weak"
-              display="full"
-              onClick={openListFromButton}
-            >
-              {`${peek.more}곳 더 보기`}
-            </Button>
-          </div>
-        )}
       </div>
     ) : (
       <div className="nearby-peek">
@@ -654,17 +763,58 @@ export default function NearbyPage() {
     here: moved != null,
     buttonH: meBtnH || hereBtnH || MAP_BUTTON_MIN_H,
     gap: FLOAT_GAP,
+    sideBySide: true,
   });
+
+  /** 속도 칩(전체 · 급속 · 완속): 지도 화면에서는 지도 위 줄, 쌓인 화면에서는 탭 아래 */
+  const speedChips = (
+    <Chip
+      kind="select"
+      size="medium"
+      margin="none"
+      className="touch-chips"
+      aria-label="충전 속도"
+    >
+      {SPEED_OPTIONS.map((o) => (
+        <ChipItem
+          key={o.value}
+          className={o.value === speed ? "speed-chip speed-chip--on" : "speed-chip"}
+          selected={o.value === speed}
+          left={
+            o.value === "all" ? undefined : (
+              <span
+                className={`speed-dot speed-dot--${o.value}`}
+                aria-hidden="true"
+              />
+            )
+          }
+          onClick={() => {
+            if (o.value === speed) return;
+            logClick("nearby_speed_pick", { speed: o.value });
+            saveSpeed(o.value);
+          }}
+        >
+          {o.label}
+        </ChipItem>
+      ))}
+    </Chip>
+  );
 
   return (
     <main className={mapLayout ? "page page--map" : "page"}>
       <div className="nearby-intro">
         {/* 제목은 화면낭독기에만 — 보이는 상단은 한 줄이다: 화면 탭 + 검색·충전 규격 아이콘 */}
-        <h1 className="sr-only">주변 급속충전소</h1>
+        <h1 className="sr-only">주변 충전소</h1>
         <div className="nearby-top">
           <ModeTabs
             current="nearby"
-            other={
+            links={{
+              favorites: (
+                <FavoritesTabLink
+                  onClick={() => logClick("nearby_open_favorites")}
+                />
+              ),
+              highway: (
               <Link
                 to="/highways"
                 state={{ from: "home" }}
@@ -683,7 +833,8 @@ export default function NearbyPage() {
               >
                 <ModeTabLabel mode="highway" />
               </Link>
-            }
+              ),
+            }}
           />
           <button
             type="button"
@@ -713,14 +864,15 @@ export default function NearbyPage() {
                   ]
                     .filter(Boolean)
                     .join(", ")}`
-                : "충전 규격과 속도 고르기"
+                : "충전 조건 고르기"
             }
             aria-haspopup="dialog"
             onClick={openPicker}
           >
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              {/* 깔때기(필터) 모양: 충전 규격·최소 출력을 고른다 */}
               <path
-                d="M13.5 2.5 5 13.5h6l-1 8 8.5-11h-6l1-8Z"
+                d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5Z"
                 stroke="currentColor"
                 strokeWidth="2"
                 strokeLinejoin="round"
@@ -728,6 +880,7 @@ export default function NearbyPage() {
             </svg>
           </button>
         </div>
+        {!mapLayout && <div className="speed-chips">{speedChips}</div>}
       </div>
 
       {/* 지도는 큰 화면(시트)과 낮은 화면(쌓인 배치)에서 같은 자리에 두어 다시 만들지 않는다 */}
@@ -743,12 +896,14 @@ export default function NearbyPage() {
           <NearbyMap
             center={center}
             me={me}
-            stations={stations}
+            stations={withoutFavorites(stations, favIds)}
             focusId={liveSheet?.id ?? null}
             mode="count"
             bottomInset={mapLayout ? peekH : 0}
             layoutKey={mapLayout ? "sheet" : "stacked"}
             topInset={mapLayout && topRowH > 0 ? MAP_EDGE + topRowH : 0}
+            favorites={favPins}
+            onFavoriteSelect={openFavoritePin}
             onSelect={(id) => {
               const s = stations.find((x) => x.id === id);
               if (s) openStation(s, "pin");
@@ -766,16 +921,14 @@ export default function NearbyPage() {
           {mapLayout ? (
             <>
               <div ref={setTopRowEl} className="nearby-map-top">
-                {view.kind === "list" && (
-                  <p className="nearby-chip glass">{summaryText(stations)}</p>
-                )}
+                <div className="speed-chips speed-chips--map">{speedChips}</div>
               </div>
 
               {/* 위쪽 줄과 접힌 시트 사이에 오른쪽으로 쌓는다. 자리가 모자라면 "내 위치"부터 숨긴다
                   (펼친 시트에는 가려져도 된다) */}
               <div
                 ref={setFloatEl}
-                className="nearby-map-float"
+                className="nearby-map-float nearby-map-float--row"
                 style={{
                   top: MAP_EDGE + topRowH + FLOAT_GAP,
                   bottom: peekH + MAP_EDGE,
@@ -817,7 +970,7 @@ export default function NearbyPage() {
                   <>
                     <p className="nearby-progress">
                       {origin
-                        ? "급속충전소를 찾고 있어요"
+                        ? "충전소를 찾고 있어요"
                         : "현재 위치를 확인하고 있어요"}
                     </p>
                     <Skeleton pattern="listOnly" repeatLastItemCount={3} />
@@ -860,7 +1013,7 @@ export default function NearbyPage() {
             <>
               <p className="nearby-progress" role="status">
                 {origin
-                  ? "급속충전소를 찾고 있어요"
+                  ? "충전소를 찾고 있어요"
                   : "현재 위치를 확인하고 있어요"}
               </p>
               <Skeleton pattern="listOnly" repeatLastItemCount={3} />
@@ -919,7 +1072,13 @@ export default function NearbyPage() {
         </div>
       )}
 
-      <NearbySheet station={liveSheet} onClose={() => setSheet(null)} />
+      <NearbySheet
+        station={liveSheet}
+        onClose={() => setSheet(null)}
+        favorite={!!liveSheet && favIds.has(liveSheet.stat_id)}
+        favoriteBusy={favBusy}
+        onToggleFavorite={liveSheet ? () => void toggleFavorite(liveSheet) : undefined}
+      />
 
       <BottomSheetPicker
         open={pickerOpen}
@@ -937,6 +1096,8 @@ function BottomSheetPicker({
   onClose: () => void;
 }) {
   const [minKw, saveMinKw] = useMinPower();
+  const [speed] = useSpeed();
+  const slow = speed === "slow";
   return (
     <BottomSheet
       open={open}
@@ -953,7 +1114,10 @@ function BottomSheetPicker({
       <div className="sheet-body charge-settings">
         <h3 className="charge-settings__title">충전 규격</h3>
         <ConnectorPicker />
-        <h3 className="charge-settings__title">충전 속도</h3>
+        <h3 className="charge-settings__title">최소 출력</h3>
+        {slow && (
+          <p className="charge-settings__note">완속에는 적용되지 않아요</p>
+        )}
         <Chip
           kind="select"
           size="medium"
@@ -965,6 +1129,7 @@ function BottomSheetPicker({
             <ChipItem
               key={o.value}
               selected={o.value === minKw}
+              disabled={slow}
               onClick={() => {
                 logClick("min_power_pick", { kw: o.value });
                 saveMinKw(o.value);

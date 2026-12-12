@@ -138,11 +138,11 @@ export function fallbackCopy(
 ): { title: string; desc: string } {
   return fallback === "full"
     ? {
-        title: `${radiusKm}km 안에 지금 빈 급속충전소가 없어요`,
+        title: `${radiusKm}km 안에 지금 빈 충전소가 없어요`,
         desc: "충전 중인 곳을 가까운 순서로 보여 드려요",
       }
     : {
-        title: `${radiusKm}km 안에 지금 쓸 수 있는 급속충전소가 없어요`,
+        title: `${radiusKm}km 안에 지금 쓸 수 있는 충전소가 없어요`,
         desc: "점검 중이거나 연결이 끊긴 곳만 있어요",
       };
 }
@@ -213,7 +213,7 @@ export function peekInfo(input: {
   if (view.kind === "loading" || view.kind === "regions" || view.kind === "error") {
     return {
       kind: "message",
-      title: hasOrigin ? "급속충전소를 찾고 있어요" : "현재 위치를 확인하고 있어요",
+      title: hasOrigin ? "충전소를 찾고 있어요" : "현재 위치를 확인하고 있어요",
     };
   }
   const notice = view.notice ? { subtitle: LAST_LOCATION_SUBTITLE } : {};
@@ -230,7 +230,7 @@ export function peekInfo(input: {
   if (view.kind === "none") {
     return {
       kind: "message",
-      title: "30km 안에 급속충전소가 없어요",
+      title: "30km 안에 충전소가 없어요",
       ...notice,
       ...status,
     };
@@ -272,10 +272,12 @@ export function floatButtons(input: {
   here: boolean;
   buttonH: number;
   gap: number;
+  /** 찾기는 왼쪽 아래, 내 위치는 오른쪽 아래로 나란히 둔다(주변 화면) */
+  sideBySide?: boolean;
 }): { showHere: boolean; showMe: boolean } {
-  const { space, here, buttonH, gap } = input;
+  const { space, here, buttonH, gap, sideBySide = false } = input;
   const showHere = here && space >= buttonH;
-  const showMe = space >= (showHere ? 2 * buttonH + gap : buttonH);
+  const showMe = space >= (showHere && !sideBySide ? 2 * buttonH + gap : buttonH);
   return { showHere, showMe };
 }
 

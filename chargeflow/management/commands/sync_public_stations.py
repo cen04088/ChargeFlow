@@ -1,5 +1,5 @@
 """
-전국 급속 충전소 목록(PublicStation) 스캔
+전국 충전소 목록(PublicStation) 스캔
 ============================================================
 실행:
   python manage.py sync_public_stations                      # 전국 스캔 (시도별 getChargerInfo, 약 60회 호출)
@@ -20,7 +20,7 @@ from django.utils import timezone
 from chargeflow.management.commands.poll_charger_status import _skip_query_stats
 from chargeflow.models import ChargerState, PublicStation
 from chargeflow.services import ev_api
-from chargeflow.services.public_catalog import FAST_KW, deactivate_missing, freshness_report, sync_items
+from chargeflow.services.public_catalog import deactivate_missing, freshness_report, sync_items
 
 REGION_ATTEMPTS = 3
 REGION_RETRY_WAIT_SEC = 20
@@ -30,9 +30,9 @@ MIN_REGION_FOR_GUARD = 50   # 지역별 안전장치: 기존 활성 충전소가
 
 
 def _active_by_region(active_ids):
-    """{zcode: 활성 충전소 stat_id 집합}. 충전소에는 지역 칸이 없어 급속 충전기의 zcode로 정한다."""
+    """{zcode: 활성 충전소 stat_id 집합}. 충전소에는 지역 칸이 없어 충전기의 zcode로 정한다."""
     by_region = defaultdict(set)
-    rows = ChargerState.objects.filter(output_kw__gte=FAST_KW).values_list('stat_id', 'zcode')
+    rows = ChargerState.objects.exclude(zcode='').values_list('stat_id', 'zcode')
     for sid, zcode in rows.iterator(chunk_size=5000):
         if sid in active_ids and zcode:
             by_region[zcode].add(sid)
@@ -40,7 +40,7 @@ def _active_by_region(active_ids):
 
 
 class Command(BaseCommand):
-    help = '전국 급속(50kW 이상) 충전소 목록을 공공데이터 API에서 받아 반영'
+    help = '전국 충전소(급속·완속·공동주택) 목록을 공공데이터 API에서 받아 반영'
 
     def add_arguments(self, parser):
         parser.add_argument('--api-key', default=None, help='미지정 시 PUBLIC_DATA_API_KEY')
@@ -68,7 +68,7 @@ class Command(BaseCommand):
                     continue
                 region = sync_items(items, now)
                 seen |= region
-                self.stdout.write(f'  zcode {zcode}: 충전기 {len(items)}건 → 급속 충전소 {len(region)}곳')
+                self.stdout.write(f'  zcode {zcode}: 충전기 {len(items)}건 → 충전소 {len(region)}곳')
 
             shrunk = sorted(
                 z for z, ids in region_before.items()

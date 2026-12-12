@@ -12,12 +12,13 @@ from rest_framework.test import APIClient
 from chargeflow.management.commands import poll_charger_status as poller
 from chargeflow.models import (
     ChargerState, ChargerStatusLog, CongestionNotifySubscription, Highway, HighwayNode,
-    HighwayNodeCharger, PollerStatus, PublicStation, StationCongestion, UserRoute,
+    HighwayNodeCharger, FavoriteAlertFeedback, FavoriteStation, PollerStatus, PublicStation, StationCongestion, UserRoute,
 )
 from chargeflow.services import ev_api
 from chargeflow.services.congestion import compute_level, recompute_all
 from chargeflow.services.nearby import PUBLIC_STALE, feed_is_stale, in_korea, search_nearby, station_status
-from chargeflow.services.public_catalog import deactivate_missing, freshness_report, is_public_fast, sync_items
+from chargeflow.services.favorites import search_complexes
+from chargeflow.services.public_catalog import deactivate_missing, freshness_report, is_cataloged, sync_items
 
 
 def item(stat_id, charger_id, stat, upd='20261003120000', zcode='41'):
@@ -459,25 +460,26 @@ def _item(**over):
 
 
 class PublicCatalogTests(TestCase):
-    def test_is_public_fast_rules(self):
-        self.assertTrue(is_public_fast(_item()))
-        for over in ({'output': '7'}, {'output': ''}, {'limitYn': 'Y'}, {'kind': 'H0'}, {'delYn': 'Y'},
-                     {'kindDetail': 'C001'}, {'statNm': '기흥휴게소(부산)'}, {'lat': '0'}, {'lat': 'abc'}):
-            self.assertFalse(is_public_fast(_item(**over)), over)
+    def test_is_cataloged_rules(self):
+        for over in ({}, {'output': '7'}, {'output': ''}, {'kind': 'H0'}, {'limitYn': 'Y'}):
+            self.assertTrue(is_cataloged(_item(**over)), over)
+        for over in ({'delYn': 'Y'}, {'kindDetail': 'C001'}, {'statNm': '기흥휴게소(부산)'}, {'lat': '0'}, {'lat': 'abc'}):
+            self.assertFalse(is_cataloged(_item(**over)), over)
 
-    def test_sync_creates_station_and_fast_chargers_only(self):
+    def test_sync_counts_fast_and_slow(self):
         seen = sync_items([_item(chgerId='01', output='100'), _item(chgerId='02', output='200', chgerType='01'),
                            _item(chgerId='03', output='7', chgerType='02')], NOW)
         st = PublicStation.objects.get(stat_id='ME000001')
         self.assertEqual(seen, {'ME000001'})
-        self.assertEqual((st.power_kw, st.charger_count, st.connectors, st.is_active), (200, 2, 'combo,chademo', True))
-        self.assertEqual(set(ChargerState.objects.values_list('charger_id', 'output_kw')), {('01', 100), ('02', 200)})
+        self.assertEqual((st.fast_count, st.slow_count, st.charger_count, st.power_kw), (2, 1, 3, 200))
+        self.assertEqual((st.connectors, st.is_active, st.kind, st.limited), ('combo,chademo', True, 'A0', False))
+        self.assertEqual(set(ChargerState.objects.values_list('charger_id', 'output_kw')),
+                         {('01', 100), ('02', 200), ('03', 7)})
 
-    def test_sync_fills_output_on_existing_slow_row_without_creating_new(self):
-        ChargerState.objects.create(stat_id='ME000001', charger_id='03', stat='2')
-        sync_items([_item(chgerId='01'), _item(chgerId='03', output='7')], NOW)
-        self.assertEqual(ChargerState.objects.get(charger_id='03').output_kw, 7)
-        self.assertEqual(ChargerState.objects.count(), 2)
+    def test_sync_stores_apartment_station_as_limited_h0(self):
+        sync_items([_item(statId='AP000001', output='7', kind='H0', limitYn='Y', addr='경기 파주시 운정로 1')], NOW)
+        st = PublicStation.objects.get(stat_id='AP000001')
+        self.assertEqual((st.kind, st.limited, st.slow_count, st.fast_count), ('H0', True, 1, 0))
 
     def test_sync_is_idempotent_and_updates_status(self):
         sync_items([_item(stat='2')], NOW)
@@ -679,11 +681,13 @@ class SyncPublicStationsTests(TestCase):
         self.assertEqual((r['stations'], r['chargers'], r['within_2h']), (0, 0, 0.0))
 
 
-def _station(stat_id, lat, lng, chargers, connectors='combo'):
+def _station(stat_id, lat, lng, chargers, connectors='combo', **fields):
     """chargers: (stat, age_minutes, output_kw) 목록."""
     st = PublicStation.objects.create(
         stat_id=stat_id, name=f'충전소 {stat_id}', address='주소', latitude=lat, longitude=lng,
         connectors=connectors, power_kw=100, charger_count=len(chargers),
+        fast_count=sum(1 for _, _, kw in chargers if kw is not None and kw >= 50),
+        slow_count=sum(1 for _, _, kw in chargers if kw is not None and kw < 50), **fields,
     )
     for i, (stat, age, kw) in enumerate(chargers):
         ChargerState.objects.create(
@@ -710,8 +714,39 @@ class NearbyServiceTests(TestCase):
 
     def test_only_fast_chargers_are_counted(self):
         _station('A', 37.2590, 127.07, [('3', 5, 100), ('2', 5, 7), ('2', 5, None)])
-        st = search_nearby(37.25, 127.07, now=NOW)['stations'][0]
+        st = search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'][0]
         self.assertEqual((st['available'], st['total'], st['state']), (0, 1, 'full'))
+
+    def test_all_speed_counts_every_charger(self):
+        _station('A', 37.2590, 127.07, [('3', 5, 100), ('2', 5, 7), ('2', 5, None)])
+        st = search_nearby(37.25, 127.07, now=NOW)['stations'][0]
+        self.assertEqual((st['available'], st['total'], st['state'], st['speed']), (2, 3, 'available', 'fast'))
+
+    def test_speed_filter_counts_only_that_speed(self):
+        _station('S1', 37.2590, 127.07, [('3', 5, 100), ('2', 5, 7)])
+        slow = search_nearby(37.25, 127.07, now=NOW, speed='slow')['stations'][0]
+        fast = search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'][0]
+        self.assertEqual((slow['available'], slow['state']), (1, 'available'))
+        self.assertEqual((fast['available'], fast['state']), (0, 'full'))
+
+    def test_speed_field_follows_filter(self):
+        _station('M1', 37.2590, 127.07, [('3', 5, 100), ('2', 5, 7)])
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW, speed='slow')['stations'][0]['speed'], 'slow')
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'][0]['speed'], 'fast')
+
+    def test_slow_only_station_is_hidden_from_fast_and_marked_slow(self):
+        _station('S2', 37.2590, 127.07, [('2', 5, 7)])
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'], [])
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW)['stations'][0]['speed'], 'slow')
+
+    def test_apartment_and_limited_stations_are_not_in_nearby(self):
+        _station('H1', 37.2590, 127.07, [('2', 5, 7)], kind='H0')
+        _station('L1', 37.2590, 127.07, [('2', 5, 7)], limited=True)
+        self.assertEqual(search_nearby(37.25, 127.07, now=NOW)['stations'], [])
+
+    def test_slow_ignores_min_kw(self):
+        _station('S3', 37.2590, 127.07, [('2', 5, 7)])
+        self.assertEqual(len(search_nearby(37.25, 127.07, now=NOW, min_kw=100, speed='slow')['stations']), 1)
 
     def test_min_kw_keeps_only_faster_stations(self):
         slow = _station('SLOW', 37.2590, 127.07, [('2', 5, 50)])
@@ -855,8 +890,455 @@ class NearbyApiTests(TestCase):
         res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07, 'connector': 'zzz'}, format='json')
         self.assertEqual(len(res.data['stations']), 1)
 
+    def test_speed_param_filters_and_unknown_means_all(self, _now):
+        _station('F', 37.259, 127.07, [('2', 5, 100)])
+        _station('S', 37.260, 127.07, [('2', 5, 7)])
+
+        def ids(speed):
+            res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07, 'speed': speed}, format='json')
+            return [s['stat_id'] for s in res.data['stations']]
+
+        self.assertEqual(ids('slow'), ['S'])
+        self.assertEqual(ids('fast'), ['F'])
+        self.assertEqual(ids('bogus'), ['F', 'S'])
+        res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07}, format='json')
+        self.assertEqual([s['stat_id'] for s in res.data['stations']], ['F'])  # 이전 앱 버전 호환
+
     def test_get_is_not_allowed(self, _now):
         self.assertEqual(self.client.get(self.URL + '?lat=37.25&lng=127.07').status_code, 405)
 
     def test_station_detail_route_still_works(self, _now):
         self.assertEqual(self.client.get('/api/v1/stations/999999/').status_code, 404)
+
+
+TOSS_CONFIGURED = {'TOSS_MTLS_CERT': 'c', 'TOSS_MTLS_KEY': 'k', 'TOSS_TEMPLATE_HOME_CHARGE_DONE': 't'}
+
+
+class ComplexSearchTests(TestCase):
+    ADDR = '경기 파주시 운정로 1'
+
+    def setUp(self):
+        for sid, name in (('AP1', '운정 OO아파트 101동'), ('AP2', '운정 OO아파트')):
+            PublicStation.objects.create(stat_id=sid, name=name, address=self.ADDR, kind='H0',
+                                         limited=True, latitude=37.71, longitude=126.75,
+                                         power_kw=7, charger_count=3, slow_count=3)
+        PublicStation.objects.create(stat_id='PB1', name='운정 공영주차장', address='경기 파주시 운정로 9',
+                                     latitude=37.71, longitude=126.75, power_kw=7, charger_count=2, slow_count=2)
+        self.client = APIClient()
+
+    def test_search_groups_apartment_stations_by_address(self):
+        res = self.client.get('/api/v1/complexes/search/', {'q': '운정'}).json()['complexes']
+        self.assertEqual(len(res), 1)
+        c = res[0]
+        self.assertEqual((c['name'], c['address'], sorted(c['stat_ids'])), ('운정 OO아파트', self.ADDR, ['AP1', 'AP2']))
+        self.assertEqual((c['station_count'], c['charger_count'], c['slow_count']), (2, 6, 6))
+
+    def test_search_matches_address_and_skips_inactive(self):
+        self.assertEqual(len(search_complexes('파주시')), 1)
+        PublicStation.objects.filter(kind='H0').update(is_active=False)
+        self.assertEqual(search_complexes('운정'), [])
+
+    def test_short_or_blank_query_returns_empty(self):
+        for q in ('운', '   ', '', None):
+            with self.assertNumQueries(0):
+                self.assertEqual(search_complexes(q), [])
+
+
+class FavoriteModelTests(TestCase):
+    def test_unique_per_user_kind_ref(self):
+        from chargeflow.models import FavoriteStation
+        FavoriteStation.objects.create(user_key='u1', kind='station', ref='PB1', name='a')
+        FavoriteStation.objects.create(user_key='u2', kind='station', ref='PB1', name='a')
+        with self.assertRaises(IntegrityError):
+            FavoriteStation.objects.create(user_key='u1', kind='station', ref='PB1', name='a')
+
+    def test_ordering_is_created_order(self):
+        from chargeflow.models import FavoriteStation
+        for ref in ('C', 'A', 'B'):
+            FavoriteStation.objects.create(user_key='u1', kind='station', ref=ref, name=ref)
+        self.assertEqual(list(FavoriteStation.objects.filter(user_key='u1').values_list('ref', flat=True)),
+                         ['C', 'A', 'B'])
+
+
+class CarMatchTests(TestCase):
+    def test_matches_car(self):
+        from chargeflow.services.car_match import matches_car
+        self.assertTrue(matches_car('04', 100, 'combo', 0))
+        self.assertFalse(matches_car('01', 100, 'combo', 0))
+        self.assertTrue(matches_car('02', 7, 'combo', 0))
+        self.assertTrue(matches_car('', None, 'nacs', 0))
+        self.assertFalse(matches_car('04', 50, 'combo', 100))
+        self.assertTrue(matches_car('04', 200, 'combo', 100))
+        self.assertTrue(matches_car('02', 7, '', 200))
+        self.assertTrue(matches_car('04', None, '', 100))
+
+    def test_matching_rows_filters_by_connector(self):
+        from chargeflow.services.car_match import matching_rows
+        now = timezone.now()
+        ChargerState.objects.create(stat_id='S1', charger_id='01', stat='2', stat_updated_at=now, chger_type='04', output_kw=100)
+        ChargerState.objects.create(stat_id='S1', charger_id='02', stat='3', stat_updated_at=now, chger_type='01', output_kw=100)
+        rows = matching_rows(['S1', 'S2'], 'combo', 0)
+        self.assertEqual(rows, {'S1': [('2', now)], 'S2': []})
+        self.assertEqual(len(matching_rows(['S1'], '', 0)['S1']), 2)
+
+
+class FavoriteServiceTests(TestCase):
+    ADDR = '경기 파주시 운정로 1'
+
+    def setUp(self):
+        from chargeflow.services import favorites
+        self.fav = favorites
+        self.now = timezone.now()
+        for sid, name in (('AP1', '운정 OO아파트 101동'), ('AP2', '운정 OO아파트')):
+            PublicStation.objects.create(stat_id=sid, name=name, address=self.ADDR, kind='H0', limited=True,
+                                         latitude=37.71, longitude=126.75, power_kw=7, charger_count=3, slow_count=3)
+        PublicStation.objects.create(stat_id='PB1', name='운정 공영주차장', address='경기 파주시 운정로 9',
+                                     latitude=37.72, longitude=126.76, power_kw=100, charger_count=2, fast_count=2)
+
+    def state(self, sid, cid, stat, chger_type='04', kw=100):
+        ChargerState.objects.create(stat_id=sid, charger_id=cid, stat=stat, stat_updated_at=self.now,
+                                    chger_type=chger_type, output_kw=kw)
+
+    def test_add_station_and_complex(self):
+        s, err = self.fav.add('u1', 'station', 'PB1', self.now)
+        self.assertIsNone(err)
+        self.assertEqual((s.kind, s.name, s.address, float(s.latitude)), ('station', '운정 공영주차장', '경기 파주시 운정로 9', 37.72))
+        self.assertIsNone(s.consented_at)
+        c, err = self.fav.add('u1', 'complex', self.ADDR, self.now)
+        self.assertEqual((c.kind, c.name, c.ref), ('complex', '운정 OO아파트', self.ADDR))
+        self.assertEqual(c.consented_at, self.now)
+
+    def test_add_is_idempotent(self):
+        a, _ = self.fav.add('u1', 'station', 'PB1', self.now)
+        b, err = self.fav.add('u1', 'station', 'PB1', self.now)
+        self.assertEqual((a.pk, err), (b.pk, None))
+        self.assertEqual(FavoriteStation.objects.count(), 1)
+
+    def test_limit_10(self):
+        for i in range(10):
+            FavoriteStation.objects.create(user_key='u1', kind='station', ref=f'X{i}', name='x')
+        self.assertEqual(self.fav.add('u1', 'station', 'PB1', self.now), (None, 'limit'))
+        self.assertIsNone(self.fav.add('u1', 'station', 'X3', self.now)[1])
+
+    def test_station_kind_rejects_h0_inactive_and_unknown(self):
+        self.assertEqual(self.fav.add('u1', 'station', 'AP1', self.now), (None, 'not_found'))
+        self.assertEqual(self.fav.add('u1', 'station', 'NOPE', self.now), (None, 'not_found'))
+        self.assertEqual(self.fav.add('u1', 'complex', '없는 주소', self.now), (None, 'not_found'))
+        PublicStation.objects.filter(stat_id='PB1').update(is_active=False)
+        self.assertEqual(self.fav.add('u1', 'station', 'PB1', self.now), (None, 'not_found'))
+        self.assertEqual(self.fav.add('u1', 'bogus', 'PB1', self.now), (None, 'not_found'))
+
+    def test_status_counts_only_matching_chargers(self):
+        self.state('PB1', '01', '2', '04')
+        self.state('PB1', '02', '2', '01')
+        f, _ = self.fav.add('u1', 'station', 'PB1', self.now)
+        st = self.fav.favorite_status(f, 'combo', 0, self.now)
+        self.assertEqual((st['available'], st['total'], st['matched']), (1, 1, 1))
+        self.assertEqual(self.fav.favorite_status(f, '', 0, self.now)['available'], 2)
+
+    def test_status_no_matching_chargers(self):
+        self.state('PB1', '01', '2', '01')
+        f, _ = self.fav.add('u1', 'station', 'PB1', self.now)
+        st = self.fav.favorite_status(f, 'combo', 0, self.now)
+        self.assertEqual(st['matched'], 0)
+        self.assertEqual(st['available'], 0)
+
+    def test_complex_status_counts_slow_chargers_for_any_connector(self):
+        self.state('AP1', '01', '2', '02', 7)
+        self.state('AP2', '01', '3', '02', 7)
+        f, _ = self.fav.add('u1', 'complex', self.ADDR, self.now)
+        st = self.fav.favorite_status(f, 'combo', 200, self.now)
+        self.assertEqual((st['available'], st['charging'], st['matched']), (1, 1, 2))
+
+    def test_inactive_station_keeps_name_with_null_status(self):
+        self.state('PB1', '01', '2')
+        self.fav.add('u1', 'station', 'PB1', self.now)
+        PublicStation.objects.filter(stat_id='PB1').update(is_active=False)
+        data = self.fav.serialize_list('u1', '', 0, self.now)
+        self.assertEqual(data['max'], 10)
+        self.assertEqual([(f['name'], f['status']) for f in data['favorites']], [('운정 공영주차장', None)])
+
+    def test_serialize_list_shape(self):
+        self.state('PB1', '01', '2')
+        self.fav.add('u1', 'station', 'PB1', self.now)
+        f = self.fav.serialize_list('u1', '', 0, self.now)['favorites'][0]
+        self.assertEqual(set(f), {'id', 'kind', 'ref', 'name', 'address', 'latitude', 'longitude', 'status', 'notify'})
+        self.assertEqual(f['notify'], {'active': False, 'deliverable': False})
+        self.assertEqual(f['latitude'], '37.7200000')
+
+    def test_remove_only_own(self):
+        f, _ = self.fav.add('u1', 'station', 'PB1', self.now)
+        self.assertFalse(self.fav.remove('u2', f.pk))
+        self.assertTrue(self.fav.remove('u1', f.pk))
+        self.assertFalse(FavoriteStation.objects.exists())
+
+    def test_remove_deletes_alert_feedback(self):
+        f, _ = self.fav.add('u1', 'complex', self.ADDR, self.now)
+        FavoriteAlertFeedback.objects.create(user_key='u1', favorite=f, name=f.name, notified_at=self.now)
+        self.assertTrue(self.fav.remove('u1', f.pk))
+        self.assertFalse(FavoriteAlertFeedback.objects.exists())
+
+    def test_station_detail_ignores_filters_and_hides_h0(self):
+        self.state('PB1', '01', '2', '01')
+        d = self.fav.station_detail('PB1', 'combo', 0, self.now)
+        self.assertEqual((d['stat_id'], d['available'], d['state']), ('PB1', 0, 'unavailable'))
+        self.assertEqual(self.fav.station_detail('PB1', '', 0, self.now)['available'], 1)
+        self.assertIsNone(self.fav.station_detail('AP1', '', 0, self.now))
+        self.assertIsNone(self.fav.station_detail('NOPE', '', 0, self.now))
+
+
+class FavoriteAlertTests(Fixture):
+    ADDR = '경기 파주시 운정로 1'
+    SEND = 'send_charge_done_message'
+
+    def setUp(self):
+        super().setUp()
+        from chargeflow.models import UserSetting
+        self.UserSetting = UserSetting
+        PublicStation.objects.create(stat_id='AP1', name='운정 OO아파트', address=self.ADDR, kind='H0',
+                                     limited=True, latitude=37.71, longitude=126.75,
+                                     power_kw=7, charger_count=2, slow_count=2)
+        PublicStation.objects.create(stat_id='PB1', name='운정 공영주차장', address='경기 파주시 운정로 9',
+                                     latitude=37.72, longitude=126.76, power_kw=100, charger_count=2, fast_count=2)
+        hour_ago = timezone.now() - timedelta(hours=1)
+        for cid in ('01', '02'):
+            ChargerState.objects.create(stat_id='AP1', charger_id=cid, stat='3', output_kw=7, chger_type='02',
+                                        stat_updated_at=hour_ago)
+        ChargerState.objects.create(stat_id='PB1', charger_id='01', stat='3', output_kw=50, chger_type='04',
+                                    stat_updated_at=hour_ago)
+        ChargerState.objects.create(stat_id='PB1', charger_id='02', stat='3', output_kw=100, chger_type='01',
+                                    stat_updated_at=hour_ago)
+        now = timezone.now()
+        self.home = FavoriteStation.objects.create(user_key='ait:me', kind='complex', ref=self.ADDR, name='운정 OO아파트',
+                                                   consented_at=now, created_at=now)
+        self.pub = FavoriteStation.objects.create(user_key='ait:me', kind='station', ref='PB1', name='운정 공영주차장')
+        # 폴러가 휴게소 기준선부터 맞추게 첫 실행을 미리 해 둔다
+        self.run_poll(baseline_items=[item('ST1', '01', '2'), item('ST2', '01', '2')])
+
+    @property
+    def upd(self):
+        return fmt(timezone.now())
+
+    def subscribe(self, fav, ago=timedelta(0), min_kw=0):
+        fav.notify_active, fav.notify_subscribed_at, fav.notify_min_kw = True, timezone.now() - ago, min_kw
+        fav.save()
+
+    def patch_send(self, **kw):
+        from chargeflow.services import favorite_alerts
+        return mock.patch.object(favorite_alerts.toss_notify, self.SEND, **kw)
+
+    def test_sends_when_matching_charger_finishes(self):
+        self.subscribe(self.home)
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd), item('AP1', '02', '2', self.upd)])
+        send.assert_called_once_with('ait:me', '운정 OO아파트')
+        self.home.refresh_from_db()
+        self.assertTrue(self.home.notify_active)  # 켜 두면 계속 받는다
+        self.assertIsNotNone(self.home.notified_at)
+        fb = FavoriteAlertFeedback.objects.get()
+        self.assertEqual((fb.name, fb.favorite_id), ('운정 OO아파트', self.home.pk))
+
+    def test_ignores_non_matching_charger(self):
+        self.UserSetting.objects.create(user_key='ait:me', connector='combo')
+        self.subscribe(self.pub)
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('PB1', '02', '2', self.upd)])  # 01(차데모) 충전기
+        send.assert_not_called()
+        self.pub.refresh_from_db()
+        self.assertTrue(self.pub.notify_active)
+
+    def test_min_kw_from_subscription(self):
+        self.subscribe(self.pub, min_kw=100)
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('PB1', '01', '2', self.upd)])  # 50kW 급속
+        send.assert_not_called()
+
+    def test_one_message_per_user_per_cycle(self):
+        self.subscribe(self.pub, ago=timedelta(hours=2))
+        self.subscribe(self.home, ago=timedelta(hours=1))
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd), item('PB1', '01', '2', self.upd)])
+        send.assert_called_once_with('ait:me', '운정 공영주차장')
+        self.pub.refresh_from_db()
+        self.home.refresh_from_db()
+        self.assertIsNotNone(self.pub.notified_at)
+        self.assertIsNone(self.home.notified_at)
+
+    def test_recently_notified_favorite_is_skipped(self):
+        self.subscribe(self.home)
+        FavoriteStation.objects.filter(pk=self.home.pk).update(notified_at=timezone.now() - timedelta(hours=1))
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        send.assert_not_called()
+
+    def test_notifies_again_after_cooldown(self):
+        self.subscribe(self.home)
+        FavoriteStation.objects.filter(pk=self.home.pk).update(notified_at=timezone.now() - timedelta(hours=4))
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        send.assert_called_once()
+
+    def test_cooling_favorite_yields_to_next_one(self):
+        self.subscribe(self.pub, ago=timedelta(hours=2))
+        self.subscribe(self.home, ago=timedelta(hours=1))
+        FavoriteStation.objects.filter(pk=self.pub.pk).update(notified_at=timezone.now() - timedelta(minutes=30))
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd), item('PB1', '01', '2', self.upd)])
+        send.assert_called_once_with('ait:me', '운정 OO아파트')
+
+    def test_other_status_to_available_is_ignored(self):
+        ChargerState.objects.filter(stat_id='AP1').update(stat='1')
+        self.subscribe(self.home)
+        with self.patch_send() as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        send.assert_not_called()
+
+    def test_no_change_keeps_subscription(self):
+        self.subscribe(self.home)
+        with self.patch_send() as send:
+            self.run_poll(status_items=[item('AP1', '01', '3', self.upd)])
+        send.assert_not_called()
+        self.home.refresh_from_db()
+        self.assertTrue(self.home.notify_active)
+
+    def test_old_subscription_does_not_expire(self):
+        self.subscribe(self.home, ago=timedelta(days=3))
+        with self.patch_send(return_value=True) as send:
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        send.assert_called_once()
+
+    def test_failed_send_closes_without_feedback(self):
+        self.subscribe(self.home)
+        with self.patch_send(return_value=False):
+            self.run_poll(status_items=[item('AP1', '01', '2', self.upd)])
+        self.home.refresh_from_db()
+        self.assertTrue(self.home.notify_active)
+        self.assertIsNotNone(self.home.notified_at)  # 실패해도 매 주기 다시 보내지 않게
+        self.assertFalse(FavoriteAlertFeedback.objects.exists())
+
+    def test_poller_tracks_favorite_complex_addresses(self):
+        PublicStation.objects.create(stat_id='AP2', name='다른 아파트', address='경기 파주시 다른로 2', kind='H0',
+                                     limited=True, latitude=37.7, longitude=126.7,
+                                     power_kw=7, charger_count=1, slow_count=1)
+        ids = poller._public_ids()
+        self.assertIn('AP1', ids)
+        self.assertNotIn('AP2', ids)
+        self.assertIn('PB1', ids)
+
+    def test_unchanged_public_charger_is_not_rewritten(self):
+        row = ChargerState.objects.get(stat_id='AP1', charger_id='01')
+        row.stat_updated_at = row.stat_updated_at.replace(microsecond=0)
+        row.zcode = '41'
+        row.save()
+        same = item('AP1', '01', '3', fmt(row.stat_updated_at))
+        with mock.patch.object(poller.ChargerState.objects, 'bulk_update',
+                               wraps=poller.ChargerState.objects.bulk_update) as bu:
+            self.run_poll(status_items=[same])
+        updated = [r for call in bu.call_args_list for r in call.args[0]]
+        self.assertNotIn(row.pk, [r.pk for r in updated])
+
+
+class FavoriteApiTests(TestCase):
+    ADDR = '경기 파주시 운정로 1'
+
+    def setUp(self):
+        PublicStation.objects.create(stat_id='AP1', name='운정 OO아파트', address=self.ADDR, kind='H0', limited=True,
+                                     latitude=37.71, longitude=126.75, power_kw=7, charger_count=1, slow_count=1)
+        PublicStation.objects.create(stat_id='PB1', name='운정 공영주차장', address='경기 파주시 운정로 9',
+                                     latitude=37.72, longitude=126.76, power_kw=100, charger_count=1, fast_count=1)
+        ChargerState.objects.create(stat_id='PB1', charger_id='01', stat='2', chger_type='01', output_kw=100,
+                                    stat_updated_at=timezone.now())
+        self.client = APIClient(HTTP_X_ANON_KEY='me')
+
+    def add(self, **body):
+        return self.client.post('/api/v1/me/favorites/', body, format='json')
+
+    def test_add_station_201_then_200(self):
+        r = self.add(kind='station', ref='PB1')
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual([f['ref'] for f in r.json()['favorites']], ['PB1'])
+        self.assertEqual(self.add(kind='station', ref='PB1').status_code, 200)
+        self.assertEqual(self.add(kind='station', ref='NOPE').status_code, 404)
+
+    def test_add_limit_400(self):
+        for i in range(10):
+            FavoriteStation.objects.create(user_key='ait:me', kind='station', ref=f'X{i}', name='x')
+        r = self.add(kind='station', ref='PB1')
+        self.assertEqual((r.status_code, r.json()['code']), (400, 'limit'))
+
+    def test_add_complex_requires_consent(self):
+        r = self.add(kind='complex', ref=self.ADDR)
+        self.assertEqual((r.status_code, r.json()['code']), (400, 'consent'))
+        self.assertEqual(self.add(kind='complex', ref=self.ADDR, consent=True).status_code, 201)
+
+    def test_list_uses_min_kw_and_connector(self):
+        from chargeflow.models import UserSetting
+        self.add(kind='station', ref='PB1')
+        st = self.client.get('/api/v1/me/favorites/').json()['favorites'][0]['status']
+        self.assertEqual(st['available'], 1)
+        UserSetting.objects.create(user_key='ait:me', connector='combo')
+        st = self.client.get('/api/v1/me/favorites/').json()['favorites'][0]['status']
+        self.assertEqual(st['matched'], 0)
+
+    def test_delete_other_users_404(self):
+        fid = self.add(kind='station', ref='PB1').json()['favorites'][0]['id']
+        other = APIClient(HTTP_X_ANON_KEY='other')
+        self.assertEqual(other.delete(f'/api/v1/me/favorites/{fid}/').status_code, 404)
+        self.assertEqual(self.client.delete(f'/api/v1/me/favorites/{fid}/').status_code, 204)
+
+    @mock.patch.dict('os.environ', {'TOSS_MTLS_CERT': 'c', 'TOSS_MTLS_KEY': 'k', 'TOSS_TEMPLATE_HOME_CHARGE_DONE': 't'})
+    def test_notify_subscribe_and_unsubscribe(self):
+        fid = self.add(kind='station', ref='PB1').json()['favorites'][0]['id']
+        r = self.client.post(f'/api/v1/me/favorites/{fid}/notify/', {'min_kw': 100}, format='json')
+        self.assertEqual(r.json(), {'active': True, 'deliverable': True})
+        self.assertEqual(FavoriteStation.objects.get().notify_min_kw, 100)
+        self.assertEqual(self.client.delete(f'/api/v1/me/favorites/{fid}/notify/').status_code, 204)
+        self.assertFalse(FavoriteStation.objects.get().notify_active)
+
+    def test_notify_no_match_400(self):
+        from chargeflow.models import UserSetting
+        UserSetting.objects.create(user_key='ait:me', connector='combo')
+        fid = self.add(kind='station', ref='PB1').json()['favorites'][0]['id']
+        r = self.client.post(f'/api/v1/me/favorites/{fid}/notify/', {}, format='json')
+        self.assertEqual((r.status_code, r.json()['code']), (400, 'no_match'))
+
+    def test_list_refreshes_notify_min_kw_and_keeps_old_subscription(self):
+        fid = self.add(kind='station', ref='PB1').json()['favorites'][0]['id']
+        self.client.post(f'/api/v1/me/favorites/{fid}/notify/', {'min_kw': 0}, format='json')
+        FavoriteStation.objects.filter(pk=fid).update(notify_subscribed_at=timezone.now() - timedelta(days=2))
+        f = self.client.get('/api/v1/me/favorites/?min_kw=200').json()['favorites'][0]
+        self.assertTrue(f['notify']['active'])
+        self.assertEqual(FavoriteStation.objects.get().notify_min_kw, 200)
+
+    def test_notify_gone_station_400(self):
+        fid = self.add(kind='station', ref='PB1').json()['favorites'][0]['id']
+        PublicStation.objects.filter(stat_id='PB1').update(is_active=False)
+        r = self.client.post(f'/api/v1/me/favorites/{fid}/notify/', {}, format='json')
+        self.assertEqual((r.status_code, r.json()['code']), (400, 'gone'))
+        self.assertFalse(FavoriteStation.objects.get().notify_active)
+
+    def test_feedback_rules(self):
+        fb = FavoriteAlertFeedback.objects.create(user_key='ait:other', name='x', notified_at=timezone.now())
+        url = '/api/v1/me/favorites/feedback/'
+        self.assertEqual(self.client.post(url, {'id': fb.id, 'had_spot': True}, format='json').status_code, 404)
+        self.assertEqual(self.client.post(url, {'id': fb.id, 'had_spot': 'yes'}, format='json').status_code, 400)
+        mine = FavoriteAlertFeedback.objects.create(user_key='ait:me', name='운정', notified_at=timezone.now())
+        pending = self.client.get('/api/v1/me/favorites/').json()['pending_feedback']
+        self.assertEqual((pending['id'], pending['name']), (mine.id, '운정'))
+        self.assertEqual(self.client.post(url, {'id': mine.id, 'had_spot': False}, format='json').status_code, 204)
+        self.assertIsNone(self.client.get('/api/v1/me/favorites/').json()['pending_feedback'])
+        self.client.post(url, {'id': mine.id, 'had_spot': True}, format='json')
+        self.assertIs(FavoriteAlertFeedback.objects.get(pk=mine.pk).had_spot, False)
+
+    def test_station_detail_404_for_h0(self):
+        self.assertEqual(self.client.get('/api/v1/public-stations/AP1/').status_code, 404)
+        d = self.client.get('/api/v1/public-stations/PB1/').json()
+        self.assertEqual((d['stat_id'], d['available']), ('PB1', 1))
+
+    def test_station_detail_does_not_create_user(self):
+        r = APIClient().get('/api/v1/public-stations/PB1/')
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn('cf_uid', r.cookies)
+
+    def test_old_home_routes_are_gone(self):
+        self.assertEqual(self.client.get('/api/v1/me/home/').status_code, 404)

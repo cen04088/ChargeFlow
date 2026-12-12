@@ -12,17 +12,17 @@ from rest_framework.views import APIView
 
 from .models import (
     ChargerState, ChargingStation, CongestionNotifySubscription, Highway,
-    HighwayNode, HighwayNodeCharger, NodeStationMapping, StationCongestion, UserRoute, UserSetting,
+    HighwayNode, HighwayNodeCharger, FavoriteStation, NodeStationMapping, StationCongestion, UserRoute, UserSetting,
 )
 from .serializers import ChargingStationSerializer, HighwayNodeSerializer, HighwaySerializer
-from .services import toss_notify
+from .services import favorite_alerts, favorites, toss_notify
 from .services.congestion import (
     detour_extra_minutes, estimate_wait_minutes, predict, serialize_congestion, station_realtime,
     weekly_pattern,
 )
 from .services.ev_api import KST
 from .services.nearby import haversine_km as _haversine_km, in_korea, search_nearby
-from .user_identity import UserScopedAPIView
+from .user_identity import UserScopedAPIView, resolve_user_key
 
 
 def config_view(request):
@@ -238,7 +238,7 @@ def _to_coordinate(value):
 
 
 class NearbyStationsView(APIView):
-    """내 위치 주변 급속충전소 (좌표가 URL·로그에 남지 않도록 POST, 저장하지 않음)"""
+    """내 위치 주변 충전소 (좌표가 URL·로그에 남지 않도록 POST, 저장하지 않음)"""
 
     def post(self, request):
         body = request.data if isinstance(request.data, dict) else {}
@@ -253,7 +253,11 @@ class NearbyStationsView(APIView):
         min_kw = body.get('min_kw')
         if type(min_kw) is not int or min_kw not in (100, 200):
             min_kw = 0
-        return Response(search_nearby(lat, lng, connector, min_kw=min_kw))
+        # 속도: 값을 보내지 않는 이전 앱 버전은 지금처럼 급속만 받는다
+        speed = body.get('speed', 'fast')
+        if speed not in ('all', 'fast', 'slow'):
+            speed = 'all'
+        return Response(search_nearby(lat, lng, connector, min_kw=min_kw, speed=speed))
 
 
 # ──────────────────────────────────────────────
@@ -645,6 +649,134 @@ class CongestionNotifySubscribeView(UserScopedAPIView):
             user_key=self.user_key, ra_node_id=pk,
         ).update(is_active=False)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ──────────────────────────────────────────────
+# GET /api/v1/complexes/search/?q=
+# ──────────────────────────────────────────────
+class ComplexSearchView(APIView):
+    """아파트 충전기 찾기: 공동주택 충전소를 주소별로 묶어 돌려준다."""
+
+    def get(self, request):
+        return Response({'complexes': favorites.search_complexes(request.query_params.get('q'))})
+
+
+def _min_kw(value):
+    """최소 출력은 서버에 저장하지 않는다(앱이 보낸다). 0·100·200만 받는다."""
+    try:
+        value = int(value)
+    except (TypeError, ValueError):
+        return 0
+    return value if value in (100, 200) else 0
+
+
+def _connector(user_key):
+    if not user_key:
+        return ''
+    setting = UserSetting.objects.filter(user_key=user_key).first()
+    return setting.connector if setting else ''
+
+
+def _body(request):
+    return request.data if isinstance(request.data, dict) else {}
+
+
+# ──────────────────────────────────────────────
+# GET/POST /api/v1/me/favorites/
+# ──────────────────────────────────────────────
+class FavoritesView(UserScopedAPIView):
+    """내 충전소 목록·추가. 아파트 단지 추가는 저장 동의(consent: true)가 있어야 한다."""
+
+    def _list(self, request, now):
+        return favorites.serialize_list(self.user_key, _connector(self.user_key),
+                                        _min_kw(request.query_params.get('min_kw')), now)
+
+    def get(self, request):
+        favorites.refresh_notify_min_kw(self.user_key, _min_kw(request.query_params.get('min_kw')))
+        return Response(self._list(request, timezone.now()))
+
+    def post(self, request):
+        body = _body(request)
+        kind, ref = body.get('kind'), body.get('ref')
+        if kind not in (FavoriteStation.STATION, FavoriteStation.COMPLEX) or not isinstance(ref, str) or not ref.strip():
+            return Response({'code': 'bad_request', 'detail': '잘못된 요청이에요.'}, status=status.HTTP_400_BAD_REQUEST)
+        if kind == FavoriteStation.COMPLEX and body.get('consent') is not True:
+            return Response({'code': 'consent', 'detail': '동의가 필요해요.'}, status=status.HTTP_400_BAD_REQUEST)
+        now = timezone.now()
+        existed = FavoriteStation.objects.filter(user_key=self.user_key, kind=kind, ref=ref.strip()).exists()
+        fav, err = favorites.add(self.user_key, kind, ref, now)
+        if err == 'limit':
+            return Response({'code': 'limit', 'detail': f'내 충전소는 {favorites.MAX_FAVORITES}곳까지 둘 수 있어요.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        if err:
+            return Response({'code': 'not_found', 'detail': '충전소를 찾지 못했어요.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(self._list(request, now), status=status.HTTP_200_OK if existed else status.HTTP_201_CREATED)
+
+
+class FavoriteDetailView(UserScopedAPIView):
+    """DELETE /api/v1/me/favorites/<id>/"""
+
+    def delete(self, request, pk):
+        if not favorites.remove(self.user_key, pk):
+            return Response({'detail': '찾지 못했어요.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FavoriteNotifyView(UserScopedAPIView):
+    """충전 완료 알림 켜기(끌 때까지 유지)·끄기. 웹 사용자는 신청은 되지만 받을 수 없다."""
+
+    def _fav(self, pk):
+        return FavoriteStation.objects.filter(user_key=self.user_key, pk=pk).first()
+
+    def post(self, request, pk):
+        fav = self._fav(pk)
+        if fav is None:
+            return Response({'detail': '찾지 못했어요.'}, status=status.HTTP_404_NOT_FOUND)
+        if not favorites.stat_ids_for(fav):
+            return Response({'code': 'gone', 'detail': '운영을 멈춘 충전소예요.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        now, min_kw = timezone.now(), _min_kw(_body(request).get('min_kw'))
+        st = favorites.favorite_status(fav, _connector(self.user_key), min_kw, now)
+        if st is not None and st['matched'] == 0:
+            return Response({'code': 'no_match', 'detail': '내 차 설정에 맞는 충전기가 없어요.'},
+                            status=status.HTTP_400_BAD_REQUEST)
+        favorite_alerts.subscribe(fav, min_kw, now)
+        return Response({'active': True, 'deliverable': favorites.deliverable(self.user_key)})
+
+    def delete(self, request, pk):
+        fav = self._fav(pk)
+        if fav is not None:
+            favorite_alerts.unsubscribe(fav)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class FavoriteFeedbackView(UserScopedAPIView):
+    """알림 뒤 '실제로 자리가 있었나요?' 응답."""
+
+    def post(self, request):
+        body = _body(request)
+        fid, had_spot = body.get('id'), body.get('had_spot')
+        if type(fid) is not int or type(had_spot) is not bool:
+            return Response({'detail': '잘못된 요청이에요.'}, status=status.HTTP_400_BAD_REQUEST)
+        if not favorites.answer_feedback(self.user_key, fid, had_spot, timezone.now()):
+            return Response({'detail': '응답할 알림을 찾지 못했어요.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ──────────────────────────────────────────────
+# GET /api/v1/public-stations/<stat_id>/?min_kw=
+# ──────────────────────────────────────────────
+class PublicStationDetailView(APIView):
+    """지도 별 핀을 눌렀을 때: 반경·속도 필터 없이 공용 충전소 하나. 사용자 키를 새로 만들지 않는다."""
+
+    def get(self, request, stat_id):
+        user_key, issued = resolve_user_key(request)
+        connector = '' if issued else _connector(user_key)
+        detail = favorites.station_detail(stat_id, connector, _min_kw(request.query_params.get('min_kw')),
+                                          timezone.now())
+        if detail is None:
+            return Response({'detail': '충전소를 찾지 못했어요.'}, status=status.HTTP_404_NOT_FOUND)
+        return Response(detail)
 
 
 def index_view(request):

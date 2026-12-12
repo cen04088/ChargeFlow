@@ -16,6 +16,7 @@ import {
   isUltraFast,
   listRows,
   loadLastLocation,
+  pinClass,
   pinLabel,
   pinText,
   roundCoord,
@@ -24,6 +25,8 @@ import {
   sheetRows,
   shouldRefitForInset,
   summaryText,
+  withoutFavorites,
+  liveSheetStation,
 } from "./nearby";
 
 const NOW = Date.parse("2026-11-19T12:00:00+09:00");
@@ -47,6 +50,7 @@ function st(over: Partial<NearbyStation> = {}): NearbyStation {
     offline: 0,
     total: 2,
     state: "available",
+    speed: "fast",
     checked_at: iso(NOW),
     ...over,
   };
@@ -214,8 +218,8 @@ test("isDotLevel", () => {
   expect(isDotLevel(7)).toBe(true);
 });
 test("rowCaption marks ultra-fast", () => {
-  expect(rowCaption(st({ distance_km: 1.2, power_kw: 200, checked_at: iso(NOW) }), NOW)).toBe("약 1.2km · 200kW 초급속");
-  expect(rowCaption(st({ distance_km: 1.2, power_kw: 100, checked_at: iso(NOW) }), NOW)).toBe("약 1.2km · 100kW");
+  expect(rowCaption(st({ distance_km: 1.2, power_kw: 200, checked_at: iso(NOW) }))).toBe("약 1.2km · 200kW 초급속");
+  expect(rowCaption(st({ distance_km: 1.2, power_kw: 100, checked_at: iso(NOW) }))).toBe("약 1.2km · 100kW");
 });
 test("sheetRows returns every row of the chosen group", () => {
   const all = [1, 2, 3, 4, 5].map((id) => st({ id }));
@@ -224,10 +228,10 @@ test("sheetRows returns every row of the chosen group", () => {
     .toMatchObject({ fallback: "full", rows: [{ id: 1 }] });
   expect(sheetRows([])).toEqual({ rows: [], fallback: false });
 });
-test("rowCaption hides fresh check time", () => {
-  expect(rowCaption(st({ distance_km: 1.2, power_kw: 100, checked_at: iso(NOW - 10 * 60000) }), NOW)).toBe("약 1.2km · 100kW");
-  expect(rowCaption(st({ distance_km: 0.4, power_kw: 200, checked_at: iso(NOW - 125 * 60000) }), NOW)).toBe("약 400m · 200kW 초급속 · 2시간 전 확인");
-  expect(rowCaption(st({ checked_at: null }), NOW)).toBe("약 1.2km · 100kW");
+test("rowCaption never shows the status-change time", () => {
+  expect(rowCaption(st({ distance_km: 1.2, power_kw: 100, checked_at: iso(NOW - 10 * 60000) }))).toBe("약 1.2km · 100kW");
+  expect(rowCaption(st({ distance_km: 0.4, power_kw: 200, checked_at: iso(NOW - 125 * 60000) }))).toBe("약 400m · 200kW 초급속");
+  expect(rowCaption(st({ checked_at: null }))).toBe("약 1.2km · 100kW");
 });
 test("checkedText", () => {
   expect(checkedText(iso(NOW - 20000), NOW)).toBe("방금 확인");
@@ -288,4 +292,35 @@ test("last location round trip", () => {
   memoryStorage();
   saveLastLocation(37.2512, 127.0712);
   expect(loadLastLocation()).toEqual({ lat: 37.251, lng: 127.071 });
+});
+
+test("빈 곳 핀만 속도별 색 클래스를 받는다", () => {
+  expect(pinClass(st({ state: "available", speed: "fast" }))).toBe(
+    "nearby-pin nearby-pin--available nearby-pin--fast",
+  );
+  expect(pinClass(st({ state: "available", speed: "slow" }))).toContain("nearby-pin--slow");
+  expect(pinClass(st({ state: "full", speed: "slow" }))).toBe("nearby-pin nearby-pin--full");
+  expect(pinClass(st(), { focused: true, dot: true })).toBe(
+    "nearby-pin nearby-pin--available nearby-pin--fast nearby-pin--focus nearby-pin--dot",
+  );
+});
+
+test("완속 충전소 줄에는 '완속'을 붙인다", () => {
+  expect(rowCaption(st({ speed: "slow", power_kw: 7 }))).toBe("약 1.2km · 7kW 완속");
+  expect(rowCaption(st())).not.toContain("완속");
+});
+
+test("검색 결과에서 내 충전소(별 핀)와 겹치는 충전소를 뺀다", () => {
+  const list = [st({ id: 1, stat_id: "A" }), st({ id: 2, stat_id: "B" }), st({ id: 3, stat_id: "C" })];
+  expect(withoutFavorites(list, new Set(["B"])).map((s) => s.stat_id)).toEqual(["A", "C"]);
+  expect(withoutFavorites(list, new Set())).toBe(list);
+});
+
+test("즐겨찾기로 연 시트는 칩으로 거른 목록 값으로 바꾸지 않는다", () => {
+  const opened = st({ id: 7, stat_id: "B", available: 3 });
+  const listed = st({ id: 7, stat_id: "B", available: 1 });
+  expect(liveSheetStation(opened, [listed], false)).toBe(listed);
+  expect(liveSheetStation(opened, [listed], true)).toBe(opened);
+  expect(liveSheetStation(opened, undefined, false)).toBe(opened);
+  expect(liveSheetStation(null, [listed], false)).toBeNull();
 });

@@ -7,6 +7,7 @@ import {
 } from "react-router-dom";
 
 import HighwayPage from "./pages/HighwayPage";
+import FavoritesPage from "./pages/FavoritesPage";
 import NearbyPage from "./pages/NearbyPage";
 import RestAreaPage from "./pages/RestAreaPage";
 import TripPage from "./pages/TripPage";
@@ -25,6 +26,9 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<Root />} />
+        <Route path="/favorites" element={<FavoritesPage />} />
+        {/* 예전 "우리 집" 주소 */}
+        <Route path="/home-complex" element={<Navigate to="/favorites" replace />} />
         <Route path="/highways" element={<HighwayPage />} />
         <Route path="/highway/:code" element={<HighwayPage />} />
         <Route path="/rest-area/:id" element={<RestAreaPage />} />
