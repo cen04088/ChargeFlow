@@ -7,6 +7,7 @@ import {
   Analytics,
   Device,
   GetCurrentLocationPermissionError,
+  requestNotificationAgreement,
   Share,
   User,
 } from "@apps-in-toss/web-framework";
@@ -14,6 +15,57 @@ import {
 import config from "../../apps-in-toss.config";
 
 export const APP_NAME = config.appName;
+
+/** 콘솔에 등록한 '내 충전소 충전 완료 알림' 기능성 메시지 발송 코드(알림 동의문이 연결돼 있다) */
+export const CHARGE_DONE_TEMPLATE = "chargeflow-charge-done";
+
+export type AgreementOutcome =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: "rejected" | "unsupported" | "failed";
+      message?: string;
+    };
+
+/**
+ * 충전 완료 알림을 켜기 전에 토스 알림 동의 화면을 띄운다.
+ * 이미 동의한 사용자는 화면 없이 바로 결과가 온다.
+ */
+export function requestChargeDoneAgreement(
+  allows: (
+    type: "newAgreement" | "alreadyAgreed" | "agreementRejected",
+  ) => boolean,
+): Promise<AgreementOutcome> {
+  return new Promise((resolve) => {
+    try {
+      if (!requestNotificationAgreement.isSupported()) {
+        resolve({ ok: false, reason: "unsupported" });
+        return;
+      }
+      let cleanup: (() => void) | null = null;
+      const done = (r: AgreementOutcome) => {
+        cleanup?.();
+        resolve(r);
+      };
+      cleanup = requestNotificationAgreement({
+        options: { templateCode: CHARGE_DONE_TEMPLATE },
+        onEvent: ({ type }) =>
+          done(allows(type) ? { ok: true } : { ok: false, reason: "rejected" }),
+        onError: (error) => {
+          const code = (error as { code?: string } | null)?.code;
+          const message = (error as { message?: string } | null)?.message;
+          if (code === "UNSUPPORTED_APP_VERSION")
+            done({ ok: false, reason: "unsupported", message });
+          else if (code === "TERMS_DISAGREED_MEMBER")
+            done({ ok: false, reason: "rejected" });
+          else done({ ok: false, reason: "failed" });
+        },
+      });
+    } catch {
+      resolve({ ok: false, reason: "failed" });
+    }
+  });
+}
 
 let anonKeyPromise: Promise<string | null> | null = null;
 /** 식별키를 기다리는 최대 시간. 넘으면 키 없이 요청한다(모든 API 요청이 이 값을 기다리므로 화면이 멈추지 않게) */
@@ -24,7 +76,9 @@ export function getAnonKey(): Promise<string | null> {
   const key = loadAnonKey();
   return Promise.race([
     key,
-    new Promise<null>((resolve) => setTimeout(() => resolve(null), ANON_KEY_WAIT_MS)),
+    new Promise<null>((resolve) =>
+      setTimeout(() => resolve(null), ANON_KEY_WAIT_MS),
+    ),
   ]);
 }
 

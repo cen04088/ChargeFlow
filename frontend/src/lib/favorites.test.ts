@@ -2,6 +2,7 @@ import { expect, test } from "vitest";
 
 import type { Favorite, FavoriteStatus } from "../api/types";
 import {
+  agreementAllowsNotify,
   canNotify,
   cardAddress,
   canSearch,
@@ -97,4 +98,10 @@ test("이름을 되풀이할 뿐인 주소는 카드에 보이지 않는다", ()
   expect(cardAddress("운정 공영주차장", "경기 파주시 운정로 9")).toBe("경기 파주시 운정로 9");
   expect(cardAddress("운정 OO아파트", "")).toBeNull();
   expect(cardAddress("명동 완속", " 서울 중구 명동완속 ")).toBeNull();
+});
+
+test("알림 동의 결과: 동의했거나 이미 동의한 경우만 알림을 켠다", () => {
+  expect(agreementAllowsNotify("newAgreement")).toBe(true);
+  expect(agreementAllowsNotify("alreadyAgreed")).toBe(true);
+  expect(agreementAllowsNotify("agreementRejected")).toBe(false);
 });

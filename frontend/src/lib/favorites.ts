@@ -18,7 +18,8 @@ export function complexCaption(
   c: Pick<ComplexCandidate, "slow_count" | "charger_count" | "station_count">,
 ): string {
   const parts = [`완속 ${c.slow_count}대`];
-  if (c.charger_count !== c.slow_count) parts.push(`충전기 ${c.charger_count}대`);
+  if (c.charger_count !== c.slow_count)
+    parts.push(`충전기 ${c.charger_count}대`);
   if (c.station_count > 1) parts.push(`충전소 ${c.station_count}곳`);
   return parts.join(" · ");
 }
@@ -40,6 +41,13 @@ export function cardAddress(name: string, address: string): string | null {
   if (!addr) return null;
   const squash = (s: string) => s.replace(/\s+/g, "");
   return squash(addr).endsWith(squash(name)) ? null : addr;
+}
+
+/** 토스 알림 동의 화면의 결과. 동의했거나 이미 동의한 경우만 알림을 켠다 */
+export function agreementAllowsNotify(
+  type: "newAgreement" | "alreadyAgreed" | "agreementRejected",
+): boolean {
+  return type === "newAgreement" || type === "alreadyAgreed";
 }
 
 export function notifyBellLabel(state: NotifyButtonState): string {
@@ -67,7 +75,11 @@ export const MAX_SLOTS = 24;
 
 /** 충전기 한 대를 칸 하나로: 빈 칸 → 충전 중 → 고장 → 확인 안 됨 */
 export function chargerSlots(
-  status: Pick<FavoriteStatus, "available" | "charging" | "offline"> & { unknown?: number } | null,
+  status:
+    | (Pick<FavoriteStatus, "available" | "charging" | "offline"> & {
+        unknown?: number;
+      })
+    | null,
   max: number = MAX_SLOTS,
 ): { slots: ChargerSlot[]; more: number } {
   if (!status) return { slots: [], more: 0 };
@@ -90,7 +102,13 @@ export interface FocusState {
 export function focusState(f: Favorite): FocusState | null {
   const lat = Number(f.latitude);
   const lng = Number(f.longitude);
-  if (f.latitude == null || f.longitude == null || !Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  if (
+    f.latitude == null ||
+    f.longitude == null ||
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng)
+  )
+    return null;
   return {
     center: { lat, lng },
     label: f.name,

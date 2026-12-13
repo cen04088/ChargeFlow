@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { Favorite } from "../api/types";
 import {
+  agreementAllowsNotify,
   canNotify,
   cardAddress,
   chargerSlots,
@@ -12,7 +13,7 @@ import {
   notifyButtonState,
 } from "../lib/favorites";
 import { useMinPower } from "../lib/store";
-import { logClick } from "../lib/toss";
+import { logClick, requestChargeDoneAgreement } from "../lib/toss";
 import { ChargerSlots } from "./ChargerSlots";
 
 /**
@@ -55,6 +56,17 @@ export function FavoriteCard({
         openToast("이곳 알림을 껐어요");
       } else {
         logClick("favorite_notify_on", { kind: fav.kind });
+        const agreed = await requestChargeDoneAgreement(agreementAllowsNotify);
+        if (!agreed.ok) {
+          if (agreed.reason === "unsupported") {
+            openToast(
+              agreed.message ?? "토스 앱을 업데이트하면 알림을 받을 수 있어요",
+            );
+          } else if (agreed.reason === "failed") {
+            openToast("잠시 후 다시 시도해 주세요");
+          }
+          return;
+        }
         onNotifyChange(await api.subscribeMyStation(fav.id, minKw));
         openToast("충전이 끝난 곳이 생기면 알려 드릴게요");
       }
