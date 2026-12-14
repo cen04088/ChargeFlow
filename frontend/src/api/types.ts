@@ -199,6 +199,8 @@ export interface NearbyStation {
   state: NearbyState;
   /** 급속 충전기가 한 대라도 있으면 fast */
   speed: "fast" | "slow";
+  /** 공동주택이거나 이용 제한 — 입주민·관계자만 쓸 수 있을 수 있다(지도에서 노란 점선 테두리) */
+  restricted: boolean;
   checked_at: string | null;
 }
 

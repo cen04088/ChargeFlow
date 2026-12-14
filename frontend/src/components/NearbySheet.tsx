@@ -23,7 +23,15 @@ function Detail({ label, value }: { label: string; value: string }) {
 }
 
 /** 내 충전소 별: 켜짐은 채운 별, 꺼짐은 테두리 별 */
-function StarButton({ on, busy, onClick }: { on: boolean; busy: boolean; onClick: () => void }) {
+function StarButton({
+  on,
+  busy,
+  onClick,
+}: {
+  on: boolean;
+  busy: boolean;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
@@ -73,8 +81,13 @@ export function NearbySheet({
             title={s.name}
             onClose={onClose}
             action={
-              onToggleFavorite && (
-                <StarButton on={favorite} busy={favoriteBusy} onClick={onToggleFavorite} />
+              onToggleFavorite &&
+              !s.restricted && (
+                <StarButton
+                  on={favorite}
+                  busy={favoriteBusy}
+                  onClick={onToggleFavorite}
+                />
               )
             }
           />
@@ -121,7 +134,10 @@ export function NearbySheet({
                 available: s.available,
                 charging: s.charging,
                 offline: s.offline,
-                unknown: Math.max(0, s.total - s.available - s.charging - s.offline),
+                unknown: Math.max(
+                  0,
+                  s.total - s.available - s.charging - s.offline,
+                ),
               })}
             />
             <p>공공데이터라 현장과 다를 수 있어요</p>
@@ -135,6 +151,9 @@ export function NearbySheet({
               label="커넥터"
               value={s.connectors.map(connectorName).join(", ")}
             />
+          )}
+          {s.restricted && (
+            <Detail label="이용" value="입주민·관계자 전용일 수 있어요" />
           )}
           {s.open_hours && <Detail label="운영 시간" value={s.open_hours} />}
           {s.operator && <Detail label="운영사" value={s.operator} />}

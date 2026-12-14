@@ -50,6 +50,7 @@ import {
   connectorName,
   useConnector,
   useMinPower,
+  useShowRestricted,
   useSpeed,
 } from "../lib/store";
 import { useElementHeight } from "../lib/useElementHeight";
@@ -81,7 +82,8 @@ const MAP_BUTTON_MIN_H = 44;
 
 const REGION_TITLE: Record<LocFailure | "pick", string> = {
   denied: "위치 권한 없이도 주소를 검색하거나 지역을 골라 찾을 수 있어요.",
-  failed: "현재 위치를 확인하지 못했어요. 주소를 검색하거나 지역을 골라 주세요.",
+  failed:
+    "현재 위치를 확인하지 못했어요. 주소를 검색하거나 지역을 골라 주세요.",
   pick: "내 위치로 찾거나, 주소·장소를 검색하거나, 지역을 골라 주세요.",
 };
 
@@ -92,6 +94,7 @@ export default function NearbyPage() {
   const [connector] = useConnector();
   const [minKw] = useMinPower();
   const [speed, saveSpeed] = useSpeed();
+  const [showRestricted, saveShowRestricted] = useShowRestricted();
   const navigate = useNavigate();
   const location = useLocation();
   const navState = location.state as {
@@ -158,6 +161,8 @@ export default function NearbyPage() {
   minKwRef.current = minKw;
   const speedRef = useRef(speed);
   speedRef.current = speed;
+  const restrictedRef = useRef(showRestricted);
+  restrictedRef.current = showRestricted;
   const hasResult = useRef(false);
   const searchSeq = useRef(0);
   const locSeq = useRef(0);
@@ -185,6 +190,7 @@ export default function NearbyPage() {
         connectorRef.current,
         kw,
         sp,
+        restrictedRef.current,
       );
       if (id !== searchSeq.current) return;
       // 서버가 출력 조건을 모르는 버전이어도 화면에는 조건에 맞는 곳만 보인다
@@ -195,7 +201,9 @@ export default function NearbyPage() {
       setResult(r);
       setError(null);
       // 열려 있는 시트는 새 값으로, 목록에서 사라졌으면 마지막 값 그대로
-      setSheet((prev) => liveSheetStation(prev, r.stations, sheetUnfiltered.current));
+      setSheet((prev) =>
+        liveSheetStation(prev, r.stations, sheetUnfiltered.current),
+      );
     } catch (e) {
       if (id !== searchSeq.current || silent) return;
       const err = e instanceof Error ? e : new Error(String(e));
@@ -313,7 +321,7 @@ export default function NearbyPage() {
   // 충전 규격·최소 출력·속도가 바뀌면 같은 기준점으로 다시 찾는다
   const prevFilter = useRef(`${connector}|${minKw}|${speed}`);
   useEffect(() => {
-    const key = `${connector}|${minKw}|${speed}`;
+    const key = `${connector}|${minKw}|${speed}|${showRestricted}`;
     if (prevFilter.current === key) return;
     prevFilter.current = key;
     const p = originRef.current;
@@ -321,7 +329,7 @@ export default function NearbyPage() {
       setExpanded(false);
       void search(p);
     }
-  }, [connector, minKw, speed, search]);
+  }, [connector, minKw, speed, showRestricted, search]);
 
   // 내 충전소: 처음과 60초마다 상태를 받는다(실패는 조용히 넘긴다 — 별 핀만 안 보인다)
   const minKwForFav = useRef(minKw);
@@ -347,7 +355,15 @@ export default function NearbyPage() {
   const favIds = favoriteStatIds(favorites);
   const favPins: FavoritePin[] = favorites.flatMap((f) =>
     f.latitude && f.longitude
-      ? [{ id: f.id, lat: Number(f.latitude), lng: Number(f.longitude), label: favoritePinText(f.status), name: f.name }]
+      ? [
+          {
+            id: f.id,
+            lat: Number(f.latitude),
+            lng: Number(f.longitude),
+            label: favoritePinText(f.status),
+            name: f.name,
+          },
+        ]
       : [],
   );
 
@@ -382,7 +398,9 @@ export default function NearbyPage() {
 
   const toggleFavorite = async (st: NearbyStation) => {
     if (favBusy) return;
-    const fav = favorites.find((f) => f.kind === "station" && f.ref === st.stat_id);
+    const fav = favorites.find(
+      (f) => f.kind === "station" && f.ref === st.stat_id,
+    );
     setFavBusy(true);
     try {
       if (fav) {
@@ -483,7 +501,9 @@ export default function NearbyPage() {
   const openListFromButton = () => {
     logClick("nearby_more");
     toggleList(true, "button");
-    requestAnimationFrame(() => handleRef.current?.focus({ preventScroll: true }));
+    requestAnimationFrame(() =>
+      handleRef.current?.focus({ preventScroll: true }),
+    );
   };
 
   // 화면 높이(회전·주소창)를 따라간다
@@ -513,7 +533,11 @@ export default function NearbyPage() {
   }, [viewKind]);
 
   // 열린 시트는 최신 목록의 같은 충전소를 보여 준다
-  const liveSheet = liveSheetStation(sheet, result?.stations, sheetUnfiltered.current);
+  const liveSheet = liveSheetStation(
+    sheet,
+    result?.stations,
+    sheetUnfiltered.current,
+  );
 
   const showMap =
     !mapFailed &&
@@ -614,9 +638,7 @@ export default function NearbyPage() {
 
         {view.kind === "none" && (
           <div className="nearby-message">
-            <p className="nearby-message__title">
-              30km 안에 충전소가 없어요
-            </p>
+            <p className="nearby-message__title">30km 안에 충전소가 없어요</p>
             <p className="nearby-message__desc">{noneDesc(mapFailed)}</p>
           </div>
         )}
@@ -767,6 +789,28 @@ export default function NearbyPage() {
   });
 
   /** 속도 칩(전체 · 급속 · 완속): 지도 화면에서는 지도 위 줄, 쌓인 화면에서는 탭 아래 */
+  // 비개방(아파트·이용 제한) 함께 보기: 속도 칩과 따로, 줄 오른쪽 끝에서 켜고 끈다
+  const restrictedToggle = (
+    <button
+      type="button"
+      className={
+        showRestricted
+          ? "restricted-toggle restricted-toggle--on"
+          : "restricted-toggle"
+      }
+      aria-pressed={showRestricted}
+      onClick={() => {
+        logClick("nearby_restricted_toggle", {
+          on: showRestricted ? "off" : "on",
+        });
+        saveShowRestricted(!showRestricted);
+      }}
+    >
+      <span className="restricted-toggle__ring" aria-hidden="true" />
+      비개방
+    </button>
+  );
+
   const speedChips = (
     <Chip
       kind="select"
@@ -778,7 +822,9 @@ export default function NearbyPage() {
       {SPEED_OPTIONS.map((o) => (
         <ChipItem
           key={o.value}
-          className={o.value === speed ? "speed-chip speed-chip--on" : "speed-chip"}
+          className={
+            o.value === speed ? "speed-chip speed-chip--on" : "speed-chip"
+          }
           selected={o.value === speed}
           left={
             o.value === "all" ? undefined : (
@@ -815,46 +861,67 @@ export default function NearbyPage() {
                 />
               ),
               highway: (
-              <Link
-                to="/highways"
-                state={{ from: "home" }}
-                className="mode-tab press"
-                aria-label="고속도로 휴게소"
-                onClick={(e) => {
-                  logClick("nearby_open_highway");
-                  // 고속도로 화면에서 "주변 충전소"로 왔으면 뒤로 간다(홈 ↔ 고속도로 기록이 쌓이지 않게)
-                  if (cameFromHighway) {
-                    e.preventDefault();
-                    // 앞 기록이 정말 있을 때만 뒤로(복원된 웹뷰에서 앱을 닫지 않게). 없으면 바꿔 연다
-                    if (canGoBack(location.key)) navigate(-1);
-                    else navigate("/highways", { replace: true });
-                  }
-                }}
-              >
-                <ModeTabLabel mode="highway" />
-              </Link>
+                <Link
+                  to="/highways"
+                  state={{ from: "home" }}
+                  className="mode-tab press"
+                  aria-label="고속도로 휴게소"
+                  onClick={(e) => {
+                    logClick("nearby_open_highway");
+                    // 고속도로 화면에서 "주변 충전소"로 왔으면 뒤로 간다(홈 ↔ 고속도로 기록이 쌓이지 않게)
+                    if (cameFromHighway) {
+                      e.preventDefault();
+                      // 앞 기록이 정말 있을 때만 뒤로(복원된 웹뷰에서 앱을 닫지 않게). 없으면 바꿔 연다
+                      if (canGoBack(location.key)) navigate(-1);
+                      else navigate("/highways", { replace: true });
+                    }
+                  }}
+                >
+                  <ModeTabLabel mode="highway" />
+                </Link>
               ),
             }}
           />
           <button
             type="button"
             className={
-              view.kind === "regions" ? "icon-btn icon-btn--on press" : "icon-btn press"
+              view.kind === "regions"
+                ? "icon-btn icon-btn--on press"
+                : "icon-btn press"
             }
             aria-label="주소로 찾기"
             aria-expanded={view.kind === "regions"}
             disabled={regionRequired}
             onClick={() => setRegionsRequested((open) => !open)}
           >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-              <circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" strokeWidth="2.2" />
-              <path d="m15.5 15.5 5 5" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
+              <circle
+                cx="10.5"
+                cy="10.5"
+                r="6.5"
+                stroke="currentColor"
+                strokeWidth="2.2"
+              />
+              <path
+                d="m15.5 15.5 5 5"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
             </svg>
           </button>
           <button
             type="button"
             className={
-              connector || minKw ? "icon-btn icon-btn--on press" : "icon-btn press"
+              connector || minKw
+                ? "icon-btn icon-btn--on press"
+                : "icon-btn press"
             }
             aria-label={
               connector || minKw
@@ -869,7 +936,13 @@ export default function NearbyPage() {
             aria-haspopup="dialog"
             onClick={openPicker}
           >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden="true"
+            >
               {/* 깔때기(필터) 모양: 충전 규격·최소 출력을 고른다 */}
               <path
                 d="M4 5h16l-6 7.5V19l-4 1.5v-8L4 5Z"
@@ -880,7 +953,12 @@ export default function NearbyPage() {
             </svg>
           </button>
         </div>
-        {!mapLayout && <div className="speed-chips">{speedChips}</div>}
+        {!mapLayout && (
+          <div className="speed-chips speed-row">
+            {speedChips}
+            {restrictedToggle}
+          </div>
+        )}
       </div>
 
       {/* 지도는 큰 화면(시트)과 낮은 화면(쌓인 배치)에서 같은 자리에 두어 다시 만들지 않는다 */}
@@ -922,6 +1000,7 @@ export default function NearbyPage() {
             <>
               <div ref={setTopRowEl} className="nearby-map-top">
                 <div className="speed-chips speed-chips--map">{speedChips}</div>
+                {restrictedToggle}
               </div>
 
               {/* 위쪽 줄과 접힌 시트 사이에 오른쪽으로 쌓는다. 자리가 모자라면 "내 위치"부터 숨긴다
@@ -1077,7 +1156,9 @@ export default function NearbyPage() {
         onClose={() => setSheet(null)}
         favorite={!!liveSheet && favIds.has(liveSheet.stat_id)}
         favoriteBusy={favBusy}
-        onToggleFavorite={liveSheet ? () => void toggleFavorite(liveSheet) : undefined}
+        onToggleFavorite={
+          liveSheet ? () => void toggleFavorite(liveSheet) : undefined
+        }
       />
 
       <BottomSheetPicker

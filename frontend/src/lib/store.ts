@@ -189,3 +189,40 @@ export function useSpeed(): [Speed, (v: Speed) => void] {
   };
   return [value, save];
 }
+
+// ── 비개방(아파트·이용 제한) 충전소 함께 보기: 켜고 끄기, 이 기기에만 저장 ──────────
+const RESTRICTED_KEY = "nearby:restricted";
+
+/** 저장된 값이 "1"일 때만 켠다. 처음에는 꺼져 있다 */
+export function parseShowRestricted(raw: string | null): boolean {
+  return raw === "1";
+}
+
+let showRestricted = (() => {
+  try {
+    return parseShowRestricted(localStorage.getItem(RESTRICTED_KEY));
+  } catch {
+    return false;
+  }
+})();
+const restrictedListeners = new Set<() => void>();
+
+export function useShowRestricted(): [boolean, (v: boolean) => void] {
+  const value = useSyncExternalStore(
+    (l) => {
+      restrictedListeners.add(l);
+      return () => restrictedListeners.delete(l);
+    },
+    () => showRestricted,
+  );
+  const save = (next: boolean) => {
+    showRestricted = next;
+    try {
+      localStorage.setItem(RESTRICTED_KEY, next ? "1" : "0");
+    } catch {
+      // 저장 실패는 무시 — 이번 화면에서는 그대로 쓴다
+    }
+    restrictedListeners.forEach((l) => l());
+  };
+  return [value, save];
+}

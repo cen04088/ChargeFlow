@@ -20,7 +20,10 @@ export function roundCoord(n: number): number {
 
 function inKorea(lat: number, lng: number): boolean {
   return (
-    lat >= KOREA_LAT[0] && lat <= KOREA_LAT[1] && lng >= KOREA_LNG[0] && lng <= KOREA_LNG[1]
+    lat >= KOREA_LAT[0] &&
+    lat <= KOREA_LAT[1] &&
+    lng >= KOREA_LNG[0] &&
+    lng <= KOREA_LNG[1]
   );
 }
 
@@ -52,7 +55,10 @@ export function pinClass(
 ): string {
   return (
     `nearby-pin nearby-pin--${s.state}` +
-    (s.state === "available" ? ` nearby-pin--${s.speed === "slow" ? "slow" : "fast"}` : "") +
+    (s.state === "available"
+      ? ` nearby-pin--${s.speed === "slow" ? "slow" : "fast"}`
+      : "") +
+    (s.restricted ? " nearby-pin--restricted" : "") +
     (opts.focused ? " nearby-pin--focus" : "") +
     (opts.dot ? " nearby-pin--dot" : "")
   );
@@ -78,11 +84,16 @@ export interface Rect {
 export const PIN_GAP_PX = 4;
 
 function overlaps(a: Rect, b: Rect): boolean {
-  return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+  return (
+    a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+  );
 }
 
 /** 겹칠 때 어느 핀을 글자로 남길지: 작을수록 먼저. 빈 곳(목록 순서 = 가까운 순) → 충전 중 → 이용 불가 */
-export function pinPriority(state: NearbyStation["state"], index: number): number {
+export function pinPriority(
+  state: NearbyStation["state"],
+  index: number,
+): number {
   const group = state === "available" ? 0 : state === "full" ? 1 : 2;
   return group * 100_000 + index;
 }
@@ -110,13 +121,46 @@ export function declutterPins(
       bottom: r.bottom + PIN_GAP_PX,
     };
     const blocked =
-      kept.some((k) => overlaps(padded, k)) || reserved.some((z) => overlaps(r, z));
+      kept.some((k) => overlaps(padded, k)) ||
+      reserved.some((z) => overlaps(r, z));
     if (it.focused || !blocked) {
       kept.push(r);
       ids.add(it.id);
     }
   }
   return ids;
+}
+
+/** 점의 반지름(px) — CSS .nearby-pin--dot::before의 14px 지름 */
+const DOT_RADIUS_PX = 7;
+
+/**
+ * 글자 핀 바로 밑에 깔려 끝만 삐져나오는 점의 id. 같은 단지의 다른 충전소처럼
+ * 거의 같은 자리에 있으면 점이 핀 아래로 반쯤 보여 얼룩처럼 보인다 — 그런 점은 숨긴다.
+ * rect는 글자 핀 크기로 잰 자리(가운데 아래 = 좌표 위 lift px). 점의 중심은 좌표다.
+ */
+export function buriedDots(
+  items: { id: number; rect: Rect }[],
+  pills: Set<number>,
+  lift: number,
+): Set<number> {
+  const kept = items.filter((it) => pills.has(it.id)).map((it) => it.rect);
+  const hidden = new Set<number>();
+  for (const it of items) {
+    if (pills.has(it.id)) continue;
+    const x = (it.rect.left + it.rect.right) / 2;
+    const y = it.rect.bottom + lift;
+    const under = kept.some(
+      (k) =>
+        x >= k.left - DOT_RADIUS_PX &&
+        x <= k.right + DOT_RADIUS_PX &&
+        y >= k.top &&
+        // 점이 핀의 좌표(아래 끝 + lift)에 닿을 만큼(지름 이내) 가까우면
+        y <= k.bottom + lift + 2 * DOT_RADIUS_PX,
+    );
+    if (under) hidden.add(it.id);
+  }
+  return hidden;
 }
 
 /** 접힌 시트 높이가 이만큼(px) 이상 바뀌어야 범위를 다시 맞춘다 */
@@ -257,7 +301,10 @@ export function saveLastLocation(lat: number, lng: number): void {
 }
 
 /** 별 핀으로 따로 그리는 내 충전소는 검색 결과 핀·목록에서 뺀다(같은 충전소가 두 번 보이지 않게) */
-export function withoutFavorites(stations: NearbyStation[], favIds: Set<string>): NearbyStation[] {
+export function withoutFavorites(
+  stations: NearbyStation[],
+  favIds: Set<string>,
+): NearbyStation[] {
   if (favIds.size === 0) return stations;
   return stations.filter((s) => !favIds.has(s.stat_id));
 }

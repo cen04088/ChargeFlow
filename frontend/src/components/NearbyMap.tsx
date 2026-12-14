@@ -4,6 +4,7 @@ import type { NearbyStation } from "../api/types";
 import { loadKakaoMaps } from "../lib/kakao";
 
 import {
+  buriedDots,
   declutterPins,
   isDotLevel,
   pinClass,
@@ -118,7 +119,7 @@ function pinElement(
   // 글자 모드와 상관없이 빈 대수 기준으로 읽는다
   el.setAttribute(
     "aria-label",
-    `${s.name} ${pinText(s)}${ultra ? " 초급속" : ""}`,
+    `${s.name} ${pinText(s)}${ultra ? " 초급속" : ""}${s.restricted ? " 입주민·관계자 전용일 수 있음" : ""}`,
   );
   el.tabIndex = 0;
   el.addEventListener("click", onClick);
@@ -239,6 +240,7 @@ export function NearbyMap({
       .filter((s) => pins.current.has(s.id));
     const focus = focusRef.current;
     let pills: Set<number>;
+    let buried = new Set<number>();
     if (dot.current) {
       pills = new Set();
     } else {
@@ -256,7 +258,12 @@ export function NearbyMap({
         const bottom = p.y - PIN_LIFT_PX;
         return {
           id: s.id,
-          rect: { left: p.x - w / 2, right: p.x + w / 2, top: bottom - h, bottom },
+          rect: {
+            left: p.x - w / 2,
+            right: p.x + w / 2,
+            top: bottom - h,
+            bottom,
+          },
           priority: pinPriority(s.state, i),
           focused,
         };
@@ -268,10 +275,11 @@ export function NearbyMap({
           ? [{ left: -Infinity, top: -Infinity, right: Infinity, bottom: top }]
           : [],
       );
+      buried = buriedDots(items, pills, PIN_LIFT_PX);
     }
     const key = `${dot.current ? "z" : ""}|${focus}|${[...pills]
       .sort((a, b) => a - b)
-      .join(",")}`;
+      .join(",")}|${[...buried].sort((a, b) => a - b).join(",")}`;
     if (key === lastDotsKey.current) return;
     lastDotsKey.current = key;
     list.forEach((s) => {
@@ -280,6 +288,7 @@ export function NearbyMap({
       if (!el || !o) return;
       const pill = pills.has(s.id);
       el.classList.toggle("nearby-pin--dot", !pill);
+      el.classList.toggle("nearby-pin--buried", buried.has(s.id));
       o.setZIndex(pinZ(s.state, pill, s.id === focus));
     });
   }, [pillSize]);
@@ -289,7 +298,7 @@ export function NearbyMap({
     .slice(0, MAX_PINS)
     .map(
       (s) =>
-        `${s.id}:${s.state}:${s.available}:${s.power_kw}:${s.latitude}:${s.longitude}`,
+        `${s.id}:${s.state}:${s.available}:${s.power_kw}:${s.latitude}:${s.longitude}:${s.restricted}`,
     )
     .join("|");
 
@@ -571,7 +580,9 @@ export function NearbyMap({
   // 내 충전소 별 핀(검은색 + 별 + 빈 대수). 누르면 그 충전소를 연다
   const onFavRef = useRef(onFavoriteSelect);
   onFavRef.current = onFavoriteSelect;
-  const favKey = favorites.map((f) => `${f.id}:${f.lat}:${f.lng}:${f.label}`).join("|");
+  const favKey = favorites
+    .map((f) => `${f.id}:${f.lat}:${f.lng}:${f.label}`)
+    .join("|");
   useEffect(() => {
     const kakao = window.kakao;
     if (!ready || !map.current || !kakao) return;
@@ -588,7 +599,10 @@ export function NearbyMap({
         el.appendChild(t);
       }
       el.setAttribute("role", "button");
-      el.setAttribute("aria-label", `내 충전소 ${f.name}${f.label ? ` ${f.label} 비어 있음` : ""}`);
+      el.setAttribute(
+        "aria-label",
+        `내 충전소 ${f.name}${f.label ? ` ${f.label} 비어 있음` : ""}`,
+      );
       el.tabIndex = 0;
       const open = () => {
         pinTapAt.current = Date.now();

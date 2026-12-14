@@ -739,10 +739,39 @@ class NearbyServiceTests(TestCase):
         self.assertEqual(search_nearby(37.25, 127.07, now=NOW, speed='fast')['stations'], [])
         self.assertEqual(search_nearby(37.25, 127.07, now=NOW)['stations'][0]['speed'], 'slow')
 
-    def test_apartment_and_limited_stations_are_not_in_nearby(self):
+    def test_restricted_stations_are_hidden_by_default(self):
         _station('H1', 37.2590, 127.07, [('2', 5, 7)], kind='H0')
-        _station('L1', 37.2590, 127.07, [('2', 5, 7)], limited=True)
-        self.assertEqual(search_nearby(37.25, 127.07, now=NOW)['stations'], [])
+        _station('L1', 37.2591, 127.07, [('2', 5, 100)], limited=True)
+        for speed in ('all', 'fast', 'slow'):
+            self.assertEqual(search_nearby(37.25, 127.07, now=NOW, speed=speed)['stations'], [], speed)
+
+    def test_restricted_toggle_adds_them_with_the_same_speed(self):
+        _station('H1', 37.2590, 127.07, [('2', 5, 7)], kind='H0')
+        _station('L1', 37.2591, 127.07, [('2', 5, 100)], limited=True)
+        _station('P1', 37.2592, 127.07, [('2', 5, 7)])
+
+        def got(speed):
+            r = search_nearby(37.25, 127.07, now=NOW, speed=speed, restricted=True)['stations']
+            return {s['stat_id']: s['restricted'] for s in r}
+
+        self.assertEqual(got('all'), {'H1': True, 'L1': True, 'P1': False})
+        self.assertEqual(got('slow'), {'H1': True, 'P1': False})
+        self.assertEqual(got('fast'), {'L1': True})
+
+    def test_restricted_stations_do_not_crowd_out_public_ones(self):
+        for i in range(25):
+            _station(f'H{i:02}', 37.2501 + i * 0.00001, 127.07, [('2', 5, 7)], kind='H0', limited=True)
+        _station('PUB', 37.2600, 127.07, [('2', 5, 7)])
+        got = search_nearby(37.25, 127.07, now=NOW, restricted=True)['stations']
+        self.assertIn('PUB', [s['stat_id'] for s in got])
+        self.assertLessEqual(sum(1 for s in got if s['restricted']), 10)
+
+    def test_restricted_stations_do_not_stop_radius_growth(self):
+        for i in range(3):
+            _station(f'H{i}', 37.2510 + i * 0.0001, 127.07, [('2', 5, 7)], kind='H0', limited=True)
+        _station('FAR', 37.25 + 7 / 111.0, 127.07, [('2', 5, 7)])  # 약 7km(첫 반경 5km 밖)
+        ids = [s['stat_id'] for s in search_nearby(37.25, 127.07, now=NOW, restricted=True)['stations']]
+        self.assertIn('FAR', ids)
 
     def test_slow_ignores_min_kw(self):
         _station('S3', 37.2590, 127.07, [('2', 5, 7)])
@@ -893,6 +922,7 @@ class NearbyApiTests(TestCase):
     def test_speed_param_filters_and_unknown_means_all(self, _now):
         _station('F', 37.259, 127.07, [('2', 5, 100)])
         _station('S', 37.260, 127.07, [('2', 5, 7)])
+        _station('H', 37.261, 127.07, [('2', 5, 7)], kind='H0')
 
         def ids(speed):
             res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07, 'speed': speed}, format='json')
@@ -901,6 +931,11 @@ class NearbyApiTests(TestCase):
         self.assertEqual(ids('slow'), ['S'])
         self.assertEqual(ids('fast'), ['F'])
         self.assertEqual(ids('bogus'), ['F', 'S'])
+        res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07, 'speed': 'slow', 'restricted': True},
+                               format='json')
+        self.assertEqual([s['stat_id'] for s in res.data['stations']], ['S', 'H'])
+        res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07, 'restricted': 'yes'}, format='json')
+        self.assertNotIn('H', [s['stat_id'] for s in res.data['stations']])  # true만 켠다
         res = self.client.post(self.URL, {'lat': 37.25, 'lng': 127.07}, format='json')
         self.assertEqual([s['stat_id'] for s in res.data['stations']], ['F'])  # 이전 앱 버전 호환
 
