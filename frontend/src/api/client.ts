@@ -21,8 +21,7 @@ import type {
 } from "./types";
 
 const BASE_URL = (
-  import.meta.env.VITE_API_BASE_URL ??
-  "https://chargeflow-api.vercel.app"
+  import.meta.env.VITE_API_BASE_URL ?? "https://chargeflow-api.vercel.app"
 ).replace(/\/$/, "");
 const TIMEOUT_MS = 8000;
 
@@ -102,12 +101,14 @@ export const api = {
     connector: Connector,
     minKw = 0,
     speed: Speed = "all",
+    restricted = false,
   ) =>
     request<NearbyStationsResponse>("POST", "/stations/nearby/", {
       lat: roundCoord(lat),
       lng: roundCoord(lng),
       connector,
       speed,
+      ...(restricted ? { restricted: true } : {}),
       ...(minKw ? { min_kw: minKw } : {}),
     }),
 
@@ -126,19 +127,28 @@ export const api = {
       `/complexes/search/?q=${encodeURIComponent(q.trim())}`,
     ),
   myStations: (minKw = 0) =>
-    request<FavoritesResponse>("GET", `/me/favorites/${minKw ? `?min_kw=${minKw}` : ""}`),
+    request<FavoritesResponse>(
+      "GET",
+      `/me/favorites/${minKw ? `?min_kw=${minKw}` : ""}`,
+    ),
   addMyStation: (kind: FavoriteKind, ref: string, consent = false) =>
     request<FavoritesResponse>("POST", "/me/favorites/", {
       kind,
       ref,
       ...(consent ? { consent: true } : {}),
     }),
-  removeMyStation: (id: number) => request<void>("DELETE", `/me/favorites/${id}/`),
+  removeMyStation: (id: number) =>
+    request<void>("DELETE", `/me/favorites/${id}/`),
   subscribeMyStation: (id: number, minKw = 0) =>
-    request<{ active: boolean; deliverable: boolean }>("POST", `/me/favorites/${id}/notify/`, {
-      min_kw: minKw,
-    }),
-  unsubscribeMyStation: (id: number) => request<void>("DELETE", `/me/favorites/${id}/notify/`),
+    request<{ active: boolean; deliverable: boolean }>(
+      "POST",
+      `/me/favorites/${id}/notify/`,
+      {
+        min_kw: minKw,
+      },
+    ),
+  unsubscribeMyStation: (id: number) =>
+    request<void>("DELETE", `/me/favorites/${id}/notify/`),
   answerMyStationFeedback: (id: number, hadSpot: boolean) =>
     request<void>("POST", "/me/favorites/feedback/", { id, had_spot: hadSpot }),
   publicStation: (statId: string, minKw = 0) =>

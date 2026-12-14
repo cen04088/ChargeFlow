@@ -9,6 +9,7 @@ import {
   ULTRA_FAST_KW,
   checkedText,
   countText,
+  buriedDots,
   declutterPins,
   pinPriority,
   type Rect,
@@ -51,6 +52,7 @@ function st(over: Partial<NearbyStation> = {}): NearbyStation {
     total: 2,
     state: "available",
     speed: "fast",
+    restricted: false,
     checked_at: iso(NOW),
     ...over,
   };
@@ -323,4 +325,23 @@ test("즐겨찾기로 연 시트는 칩으로 거른 목록 값으로 바꾸지 
   expect(liveSheetStation(opened, [listed], true)).toBe(opened);
   expect(liveSheetStation(opened, undefined, false)).toBe(opened);
   expect(liveSheetStation(null, [listed], false)).toBeNull();
+});
+
+test("아파트·이용 제한 충전소 핀은 점선 테두리 표시를 단다", () => {
+  expect(pinClass(st({ restricted: true }))).toContain("nearby-pin--restricted");
+  expect(pinClass(st({ restricted: false }))).not.toContain("nearby-pin--restricted");
+});
+
+test("buriedDots: 글자 핀 바로 밑(같은 자리)의 점은 숨기고, 떨어진 점은 둔다", () => {
+  // 글자 핀: 가운데 아래가 (100, 96), 좌표는 (100, 100)
+  const pill = { id: 1, rect: { left: 73, right: 127, top: 52, bottom: 96 } };
+  const near = { id: 2, rect: { left: 74, right: 126, top: 60, bottom: 104 } };
+  const far = { id: 3, rect: { left: 173, right: 227, top: 52, bottom: 96 } };
+  expect(buriedDots([pill, near, far], new Set([1]), 4)).toEqual(new Set([2]));
+});
+
+test("buriedDots: 글자 핀이 없으면(모두 점) 아무것도 숨기지 않는다", () => {
+  const a = { id: 1, rect: { left: 73, right: 127, top: 52, bottom: 96 } };
+  const b = { id: 2, rect: { left: 74, right: 126, top: 52, bottom: 97 } };
+  expect(buriedDots([a, b], new Set(), 4)).toEqual(new Set());
 });

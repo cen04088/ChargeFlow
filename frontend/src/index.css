@@ -34,6 +34,8 @@
   --state-available-strong: #08603f;
   --state-full: #b35c00;
   --state-full-strong: #8f4900;
+  /* 비개방 충전소 표시(핀 점선 테두리·칩 점) — 주황(충전 중)과 갈리는 밝은 노랑 */
+  --restricted-ring: #ffc800;
   --state-unavailable: #4e5968;
   --state-unavailable-strong: #333d4b;
 
@@ -454,6 +456,23 @@ body {
   height: 16px;
 }
 
+/* 아파트·이용 제한 충전소: 흰 테두리 대신 노란 점선 테두리(입주민·관계자 전용일 수 있음).
+   box-shadow는 점선을 못 그려서 outline으로 그린다 */
+.nearby-pin--restricted {
+  box-shadow: 0 4px 12px -2px rgba(0, 23, 51, 0.4);
+  outline: 3px dashed var(--restricted-ring);
+  outline-offset: 0;
+}
+
+/* 겹쳐서 점이 되면 44px 터치 영역(투명)에 테두리를 그리지 않고, 보이는 점의 흰 테두리를 노랑으로 */
+.nearby-pin--restricted.nearby-pin--dot {
+  outline: none;
+}
+
+.nearby-pin--restricted.nearby-pin--dot::before {
+  border-color: var(--restricted-ring);
+}
+
 /* 강조: 같은 색 계열에서 진하게, 아래 가운데를 기준으로 1.15배(NearbyMap의 FOCUS_SCALE) */
 .nearby-pin--focus {
   --pin-color: var(--state-available-strong);
@@ -509,6 +528,11 @@ body {
 
 .nearby-pin--dot.nearby-pin--focus {
   transform: translate(-50%, -50%) scale(1.15);
+}
+
+/* 글자 핀 바로 밑에 깔린 점(같은 자리의 다른 충전소)은 감춘다 — 목록에는 그대로 있다 */
+.nearby-pin--buried {
+  display: none;
 }
 
 /* 내 위치 파란 점 */
@@ -1020,6 +1044,53 @@ html body {
 
 .speed-dot--slow {
   background: var(--state-available);
+}
+
+/* 비개방 함께 보기: 속도 칩과 다른 켜고 끄는 버튼, 줄 오른쪽 끝.
+   꺼짐은 흰 바탕, 켜짐은 진한 바탕 — 고리는 지도 핀 테두리와 같은 노란 점선 */
+.speed-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.restricted-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  word-break: keep-all;
+  color: var(--ink);
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 23, 51, 0.12), 0 1px 4px rgba(0, 23, 51, 0.18);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.restricted-toggle--on {
+  color: #fff;
+  background: var(--ink);
+}
+
+.restricted-toggle__ring {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px dashed var(--restricted-ring);
+  border-radius: 50%;
+}
+
+.restricted-toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 .charge-settings__title:not(:first-child) {

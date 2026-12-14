@@ -257,7 +257,9 @@ class NearbyStationsView(APIView):
         speed = body.get('speed', 'fast')
         if speed not in ('all', 'fast', 'slow'):
             speed = 'all'
-        return Response(search_nearby(lat, lng, connector, min_kw=min_kw, speed=speed))
+        # 비개방(아파트·이용 제한) 함께 보기: true일 때만
+        restricted = body.get('restricted') is True
+        return Response(search_nearby(lat, lng, connector, min_kw=min_kw, speed=speed, restricted=restricted))
 
 
 # ──────────────────────────────────────────────

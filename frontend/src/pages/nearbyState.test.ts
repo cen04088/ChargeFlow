@@ -124,6 +124,7 @@ function st(id: number, state: NearbyStation["state"]): NearbyStation {
     total: 2,
     state,
     speed: "fast",
+    restricted: false,
     checked_at: null,
   };
 }

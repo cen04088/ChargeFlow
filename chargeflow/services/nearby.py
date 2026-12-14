@@ -4,7 +4,7 @@ import math
 from collections import defaultdict
 from datetime import timedelta
 
-from django.db.models import Max
+from django.db.models import Max, Q
 from django.utils import timezone
 
 from chargeflow.models import ChargerState, PollerStatus, PublicStation
@@ -16,6 +16,7 @@ RADII_KM = (5, 10, 20, 30)
 MIN_AVAILABLE_STATIONS = 3
 MAX_AVAILABLE = 20
 MAX_OTHER = 10
+MAX_RESTRICTED = 10  # 비개방 충전소는 가까운 순으로 이만큼만(공용 충전소를 밀어내지 않게)
 KOREA_LAT = (33.0, 38.7)
 KOREA_LNG = (124.5, 132.0)
 FAST_KW = 50
@@ -99,15 +100,17 @@ def _fetch_states(stat_ids, speed, cache):
     cache.update(charger_rows_for(missing, speed))
 
 
-def _candidates(lat, lng, radius, connector, min_kw=0, speed='all'):
+def _candidates(lat, lng, radius, connector, min_kw=0, speed='all', restricted=False):
     d_lat = radius / KM_PER_DEG_LAT
     d_lng = radius / (KM_PER_DEG_LAT * max(math.cos(math.radians(lat)), 1e-6))
-    # 공동주택(입주민 전용)과 이용 제한 충전소는 주변 검색에 넣지 않는다
     qs = PublicStation.objects.filter(
-        is_active=True, limited=False,
+        is_active=True,
         latitude__gte=lat - d_lat, latitude__lte=lat + d_lat,
         longitude__gte=lng - d_lng, longitude__lte=lng + d_lng,
-    ).exclude(kind='H0')
+    )
+    # 공동주택(입주민 전용)·이용 제한 충전소는 '비개방'을 켰을 때만 함께 보인다
+    if not restricted:
+        qs = qs.exclude(Q(kind='H0') | Q(limited=True))
     if speed == 'fast':
         qs = qs.filter(fast_count__gt=0)
     elif speed == 'slow':
@@ -126,8 +129,8 @@ def _candidates(lat, lng, radius, connector, min_kw=0, speed='all'):
     return found
 
 
-def _scan(lat, lng, radius, connector, now, cache, min_kw=0, speed='all'):
-    cands = _candidates(lat, lng, radius, connector, min_kw, speed)
+def _scan(lat, lng, radius, connector, now, cache, min_kw=0, speed='all', restricted=False):
+    cands = _candidates(lat, lng, radius, connector, min_kw, speed, restricted)
     _fetch_states([st.stat_id for _, st in cands], speed, cache)
     result = []
     for dist, st in cands:
@@ -135,6 +138,11 @@ def _scan(lat, lng, radius, connector, now, cache, min_kw=0, speed='all'):
         if status is not None:
             result.append((dist, st, status))
     return result
+
+
+def is_restricted(st):
+    """공동주택(H0)이거나 이용 제한(limitYn=Y)이면 외부인이 못 쓸 수 있다."""
+    return st.kind == 'H0' or st.limited
 
 
 def _to_dict(dist, st, status, speed='all'):
@@ -152,11 +160,12 @@ def _to_dict(dist, st, status, speed='all'):
         'connectors': [c for c in st.connectors.split(',') if c],
         # 핀 색: 속도를 골랐으면 그 속도, 전체면 급속이 한 대라도 있으면 급속
         'speed': speed if speed != 'all' else ('fast' if st.fast_count > 0 else 'slow'),
+        'restricted': is_restricted(st),
         **status,
     }
 
 
-def search_nearby(lat, lng, connector='', now=None, min_kw=0, speed='all'):
+def search_nearby(lat, lng, connector='', now=None, min_kw=0, speed='all', restricted=False):
     now = now or timezone.now()
     if speed not in SPEEDS:
         speed = 'all'
@@ -164,13 +173,17 @@ def search_nearby(lat, lng, connector='', now=None, min_kw=0, speed='all'):
     found = []
     radius = RADII_KM[-1]
     for radius in RADII_KM:
-        found = _scan(lat, lng, radius, connector, now, cache, min_kw, speed)
-        if sum(1 for _, _, s in found if s['state'] == 'available') >= MIN_AVAILABLE_STATIONS:
+        found = _scan(lat, lng, radius, connector, now, cache, min_kw, speed, restricted)
+        # 넓히기를 멈추는 기준은 누구나 쓸 수 있는 곳만 센다
+        open_ = sum(1 for _, st, s in found if s['state'] == 'available' and not is_restricted(st))
+        if open_ >= MIN_AVAILABLE_STATIONS:
             break
     found.sort(key=lambda t: t[0])
-    with_slot = [t for t in found if t[2]['state'] == 'available'][:MAX_AVAILABLE]
-    others = [t for t in found if t[2]['state'] != 'available'][:MAX_OTHER]
-    chosen = sorted(with_slot + others, key=lambda t: t[0])
+    public = [t for t in found if not is_restricted(t[1])]
+    with_slot = [t for t in public if t[2]['state'] == 'available'][:MAX_AVAILABLE]
+    others = [t for t in public if t[2]['state'] != 'available'][:MAX_OTHER]
+    closed = [t for t in found if is_restricted(t[1])][:MAX_RESTRICTED]
+    chosen = sorted(with_slot + others + closed, key=lambda t: t[0])
     stations = [_to_dict(*t, speed=speed) for t in chosen]
     return {
         'radius_km': radius,
