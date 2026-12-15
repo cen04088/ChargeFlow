@@ -545,6 +545,61 @@ class ZcodeConstantTests(TestCase):
         self.assertNotIn('50', ev_api.ZCODES)
 
 
+class SyncWritesOnlyChangesTests(TestCase):
+    """전국 동기화는 바뀐 줄만 저장한다(2026-12-15 DB 디스크 한도 초과로 앱이 멈춘 뒤)."""
+    LATER = NOW + timedelta(days=1)
+
+    def sync(self, *items, now=NOW):
+        writes = {}
+        sync_items(list(items), now, writes)
+        return writes['stations'], writes['chargers']
+
+    def at(self, ago):
+        return fmt(NOW - ago)
+
+    def test_unchanged_rows_are_not_written_again(self):
+        items = [_item(chgerId='01', statUpdDt=self.at(timedelta(hours=2))),
+                 _item(chgerId='02', stat='3', statUpdDt=self.at(timedelta(hours=2)),
+                       nowTsdt=self.at(timedelta(hours=2)))]
+        self.assertEqual(self.sync(*items), (1, 2))
+        before = PublicStation.objects.get().updated_at
+        self.assertEqual(self.sync(*items, now=self.LATER), (0, 0))
+        self.assertEqual(PublicStation.objects.get().updated_at, before)
+
+    def test_only_the_changed_charger_is_written(self):
+        old = self.at(timedelta(hours=2))
+        self.sync(_item(chgerId='01', stat='3', statUpdDt=old), _item(chgerId='02', stat='3', statUpdDt=old))
+        self.assertEqual(self.sync(_item(chgerId='01', stat='2', statUpdDt=self.at(timedelta(hours=1))),
+                                   _item(chgerId='02', stat='3', statUpdDt=old)), (0, 1))
+        self.assertEqual(dict(ChargerState.objects.values_list('charger_id', 'stat')), {'01': '2', '02': '3'})
+
+    def test_station_change_and_reactivation_are_written(self):
+        self.sync(_item())
+        self.assertEqual(self.sync(_item(statNm='새 이름')), (1, 0))
+        PublicStation.objects.update(is_active=False)
+        self.assertEqual(self.sync(_item(statNm='새 이름')), (1, 0))
+        self.assertTrue(PublicStation.objects.get().is_active)
+
+    def test_report_time_only_is_written_after_a_gap(self):
+        self.sync(_item(statUpdDt=self.at(timedelta(hours=30))))
+        self.assertEqual(self.sync(_item(statUpdDt=self.at(timedelta(hours=29, minutes=30)))), (0, 0))
+        self.assertEqual(self.sync(_item(statUpdDt=self.at(timedelta(hours=1)))), (0, 1))
+
+    def test_apartment_report_time_is_written_weekly(self):
+        apt = dict(kind='H0', output='7')
+        self.sync(_item(statUpdDt=self.at(timedelta(days=9)), **apt))
+        self.assertEqual(self.sync(_item(statUpdDt=self.at(timedelta(days=3)), **apt)), (0, 0))
+        self.assertEqual(self.sync(_item(statUpdDt=self.at(timedelta(days=1)), **apt)), (0, 1))
+
+    def test_newer_polled_state_is_kept_while_details_change(self):
+        self.sync(_item(stat='2', output='100', statUpdDt=self.at(timedelta(hours=1))))
+        older = dict(stat='3', statUpdDt=self.at(timedelta(hours=3)))
+        self.assertEqual(self.sync(_item(output='100', **older)), (0, 0))
+        self.assertEqual(self.sync(_item(output='200', **older)), (1, 1))
+        row = ChargerState.objects.get()
+        self.assertEqual((row.stat, row.output_kw), ('2', 200))
+
+
 @mock.patch.object(ev_api, 'PUBLIC_ZCODES', ['41', '11'])
 @mock.patch.object(ev_api, 'fetch_region_chargers')
 class SyncPublicStationsTests(TestCase):

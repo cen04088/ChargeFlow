@@ -66,9 +66,11 @@ class Command(BaseCommand):
                 if items is None:
                     failed.append(zcode)
                     continue
-                region = sync_items(items, now)
+                writes = {}
+                region = sync_items(items, now, writes)
                 seen |= region
-                self.stdout.write(f'  zcode {zcode}: 충전기 {len(items)}건 → 충전소 {len(region)}곳')
+                self.stdout.write(f'  zcode {zcode}: 충전기 {len(items)}건 → 충전소 {len(region)}곳 '
+                                  f'(저장: 충전소 {writes["stations"]} · 충전기 {writes["chargers"]})')
 
             shrunk = sorted(
                 z for z, ids in region_before.items()

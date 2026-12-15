@@ -54,7 +54,66 @@ def _ids(item):
     return str(item.get('statId') or '').strip(), str(item.get('chgerId') or '').strip()
 
 
-def sync_items(items, now):
+# 상태는 그대로이고 보고 시각만 새로 온 충전기를 다시 저장하는 최소 간격.
+# 공용은 폴러가 시각을 갱신하고, 공동주택은 30일 안의 마지막 상태를 쓰므로(nearby.APARTMENT_STALE) 드물게만 쓴다.
+REPORT_TIME_GAP = timedelta(hours=1)
+APARTMENT_REPORT_TIME_GAP = timedelta(days=7)
+
+STATION_FIELDS = ['name', 'address', 'latitude', 'longitude', 'operator', 'open_hours', 'connectors', 'power_kw',
+                  'charger_count', 'fast_count', 'slow_count', 'kind', 'limited', 'is_active']
+DETAIL_FIELDS = ['chger_type', 'zcode', 'output_kw']
+
+
+def _comparable(field, value):
+    return round(float(value), 6) if field in ('latitude', 'longitude') else value
+
+
+def _changed_stations(rows):
+    """새 충전소이거나 저장된 값과 다른 충전소만."""
+    changed = []
+    for batch in _chunks(rows, 500):
+        stored = {v[0]: v[1:] for v in PublicStation.objects.filter(
+            stat_id__in=[r.stat_id for r in batch]).values_list('stat_id', *STATION_FIELDS)}
+        for r in batch:
+            old = stored.get(r.stat_id)
+            if old is None or any(_comparable(f, o) != _comparable(f, getattr(r, f))
+                                  for f, o in zip(STATION_FIELDS, old)):
+                changed.append(r)
+    return changed
+
+
+def _changed_chargers(rows, apartments):
+    """(상태까지 저장할 줄, 종류·출력만 저장할 줄). 바뀐 것이 없는 줄은 뺀다.
+    스캔 도중 폴러가 더 새로운 상태를 저장했다면 그 상태는 되돌리지 않는다."""
+    by_station = defaultdict(list)
+    for r in rows:
+        by_station[r.stat_id].append(r)
+    full, details = [], []
+    for sids in _chunks(by_station, 500):
+        stored = {(v[0], v[1]): v[2:] for v in ChargerState.objects.filter(stat_id__in=sids).values_list(
+            'stat_id', 'charger_id', 'stat', 'stat_updated_at', 'charging_since', *DETAIL_FIELDS)}
+        for sid in sids:
+            gap = APARTMENT_REPORT_TIME_GAP if sid in apartments else REPORT_TIME_GAP
+            for r in by_station[sid]:
+                old = stored.get((sid, r.charger_id))
+                if old is None:
+                    full.append(r)
+                    continue
+                stat, reported, since, *detail = old
+                detail_changed = detail != [getattr(r, f) for f in DETAIL_FIELDS]
+                new = r.stat_updated_at
+                if reported is not None and (new is None or reported > new):
+                    if detail_changed:
+                        details.append(r)
+                elif (detail_changed or stat != r.stat or since != r.charging_since
+                      or (new is not None and (reported is None or new - reported >= gap))):
+                    full.append(r)
+    return full, details
+
+
+def sync_items(items, now, writes=None):
+    """반영한 충전소 stat_id 집합을 돌려준다. 바뀐 줄만 저장해 DB 디스크 사용을 아낀다.
+    writes(dict)를 주면 실제로 저장한 줄 수를 stations·chargers에 더한다."""
     # 충전소·충전기 ID가 없는 항목은 건너뛴다 (한 항목 때문에 지역 전체가 실패하지 않게)
     items = [it for it in items if all(_ids(it))]
     stations = defaultdict(dict)  # statId -> {chgerId: item}
@@ -99,43 +158,26 @@ def sync_items(items, now):
                 synced_at=now,
             ))
 
+    apartments = {r.stat_id for r in station_rows if r.kind == 'H0'}
     with transaction.atomic():
+        station_rows = _changed_stations(station_rows)
         for batch in _chunks(station_rows, BATCH_SIZE):
             PublicStation.objects.bulk_create(
                 batch, update_conflicts=True, unique_fields=['stat_id'],
-                update_fields=['name', 'address', 'latitude', 'longitude', 'operator', 'open_hours',
-                               'connectors', 'power_kw', 'charger_count', 'fast_count', 'slow_count',
-                               'kind', 'limited', 'is_active', 'updated_at'])
-        # 스캔 도중 폴러가 더 새로운 상태를 저장했다면 그 상태는 되돌리지 않는다
-        newer = _existing_newer(charger_rows)
-        fresh = [r for r in charger_rows if (r.stat_id, r.charger_id) not in newer]
-        kept = [r for r in charger_rows if (r.stat_id, r.charger_id) in newer]
-        for batch in _chunks(fresh, BATCH_SIZE):
+                update_fields=[*STATION_FIELDS, 'updated_at'])
+        full, details = _changed_chargers(charger_rows, apartments)
+        for batch in _chunks(full, BATCH_SIZE):
             ChargerState.objects.bulk_create(
                 batch, update_conflicts=True, unique_fields=['stat_id', 'charger_id'],
-                update_fields=['stat', 'stat_updated_at', 'charging_since', 'chger_type',
-                               'zcode', 'output_kw', 'synced_at'])
-        for batch in _chunks(kept, BATCH_SIZE):
+                update_fields=['stat', 'stat_updated_at', 'charging_since', *DETAIL_FIELDS, 'synced_at'])
+        for batch in _chunks(details, BATCH_SIZE):
             ChargerState.objects.bulk_create(
                 batch, update_conflicts=True, unique_fields=['stat_id', 'charger_id'],
-                update_fields=['chger_type', 'zcode', 'output_kw', 'synced_at'])
+                update_fields=[*DETAIL_FIELDS, 'synced_at'])
+    if writes is not None:
+        writes['stations'] = writes.get('stations', 0) + len(station_rows)
+        writes['chargers'] = writes.get('chargers', 0) + len(full) + len(details)
     return set(stations)
-
-
-def _existing_newer(charger_rows):
-    """이미 저장된 상태 시각이 스캔 항목보다 더 새로운 충전기 키 집합."""
-    incoming = {(r.stat_id, r.charger_id): r.stat_updated_at for r in charger_rows}
-    newer = set()
-    for sids in _chunks({sid for sid, _ in incoming}, 500):
-        for sid, cid, existing in ChargerState.objects.filter(stat_id__in=sids).values_list(
-                'stat_id', 'charger_id', 'stat_updated_at'):
-            key = (sid, cid)
-            if key not in incoming or existing is None:
-                continue
-            new = incoming[key]
-            if new is None or existing > new:
-                newer.add(key)
-    return newer
 
 
 def deactivate_missing(seen):
