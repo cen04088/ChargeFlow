@@ -149,7 +149,12 @@ export function NearbySheet({
             {s.restricted && unknownCount(s) < s.total && (
               <p>마지막으로 보고된 상태로 세었어요</p>
             )}
-            <p>공공데이터라 현장과 다를 수 있어요</p>
+            {/* 아파트는 일부 충전기만 공공데이터에 올라온 곳이 있다(산내마을6단지 파워큐브 1대) */}
+            <p>
+              {s.restricted
+                ? "공공데이터에 등록된 충전기만 보여요. 실제 대수와 다를 수 있어요"
+                : "공공데이터라 현장과 다를 수 있어요"}
+            </p>
           </div>
           <Detail
             label="충전기"
