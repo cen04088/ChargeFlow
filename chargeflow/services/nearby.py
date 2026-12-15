@@ -12,6 +12,9 @@ from chargeflow.models import ChargerState, PollerStatus, PublicStation
 # 마지막 상태 갱신이 이보다 오래된 충전기는 '정보 없음'으로 본다.
 # 놀고 있는 충전기는 몇 시간씩 다시 보고하지 않는 경우가 많다. 2026-11-19 전국 실측: 12시간은 급속 충전기의 54%, 24시간은 75%를 남긴다.
 PUBLIC_STALE = timedelta(hours=24)
+# 아파트 완속은 비어 있으면 며칠씩 보고가 없다. 마지막 상태로 세야 네이버 지도와 맞았다
+# (2026-12-15 산내마을1단지: 둘 다 16/24). 한 달 넘게 조용하면 '모름'으로 본다.
+APARTMENT_STALE = timedelta(days=30)
 RADII_KM = (5, 10, 20, 30)
 MIN_AVAILABLE_STATIONS = 3
 MAX_AVAILABLE = 20
@@ -43,13 +46,13 @@ def in_korea(lat, lng):
     return KOREA_LAT[0] <= lat <= KOREA_LAT[1] and KOREA_LNG[0] <= lng <= KOREA_LNG[1]
 
 
-def station_status(rows, now):
+def station_status(rows, now, stale=PUBLIC_STALE):
     """rows: (stat, stat_updated_at) 목록. 판정할 수 없으면 None."""
     rows = list(rows)
     available = charging = offline = 0
     checked = None
     for stat, updated_at in rows:
-        if updated_at is None or now - updated_at > PUBLIC_STALE:
+        if updated_at is None or now - updated_at > stale:
             continue
         if stat in _AVAILABLE:
             available += 1
@@ -135,11 +138,16 @@ def _scan(lat, lng, radius, connector, now, cache, min_kw=0, speed='all', restri
     result = []
     for dist, st in cands:
         rows = cache[st.stat_id]
-        status = station_status(rows, now)
+        status = station_status(rows, now, APARTMENT_STALE if st.kind == 'H0' else PUBLIC_STALE)
         if status is None and is_restricted(st):
             # 아파트는 오래 보고가 없는 곳이 많다. 빼면 있는 충전소가 없는 것처럼 보여 '모름'으로 남긴다
             status = {'available': 0, 'charging': 0, 'offline': 0, 'total': len(rows),
                       'state': 'unknown', 'checked_at': None}
+        elif is_restricted(st) and status['state'] != 'available':
+            # 일부만 아는데 '충전 중'이라고 하면 다 찬 것처럼 보인다
+            known = status['charging'] + status['offline']
+            if known < status['total']:
+                status['state'] = 'unknown'
         if status is not None:
             result.append((dist, st, status))
     return result

@@ -759,12 +759,29 @@ class NearbyServiceTests(TestCase):
         self.assertEqual(got('fast'), {'L1': True})
 
     def test_restricted_station_without_recent_status_is_shown_as_unknown(self):
-        _station('H1', 37.2590, 127.07, [('2', 60 * 30, 7), ('9', 5, 7)], kind='H0')
+        _station('H1', 37.2590, 127.07, [('2', 60 * 24 * 31, 7), ('9', 5, 7)], kind='H0')
         _station('P1', 37.2591, 127.07, [('2', 60 * 30, 7)])
         got = search_nearby(37.25, 127.07, now=NOW, restricted=True)['stations']
         self.assertEqual([s['stat_id'] for s in got], ['H1'])  # 공용은 지금처럼 뺀다
         self.assertEqual((got[0]['state'], got[0]['available'], got[0]['total'], got[0]['checked_at']),
                          ('unknown', 0, 2, None))
+
+    def test_apartment_counts_last_reported_state_beyond_a_day(self):
+        # 2026-12-15 산내마을1단지: 놀고 있는 충전기는 며칠씩 보고가 없다. 마지막 상태로 세면 네이버 지도(16/24)와 같았다
+        _station('H1', 37.2590, 127.07, [('2', 60 * 24 * 8, 7), ('2', 60 * 30, 7), ('3', 60 * 26, 7)], kind='H0')
+        _station('P1', 37.2591, 127.07, [('2', 60 * 30, 7), ('3', 5, 7)])
+        got = {s['stat_id']: s for s in search_nearby(37.25, 127.07, now=NOW, restricted=True)['stations']}
+        self.assertEqual((got['H1']['state'], got['H1']['available'], got['H1']['charging']), ('available', 2, 1))
+        self.assertEqual((got['P1']['state'], got['P1']['available']), ('full', 0))  # 공용은 24시간 그대로
+
+    def test_restricted_station_is_not_called_full_while_some_chargers_are_unknown(self):
+        _station('H1', 37.2590, 127.07, [('3', 5, 7), ('2', 60 * 24 * 31, 7)], kind='H0')
+        _station('H2', 37.2591, 127.07, [('3', 5, 7), ('3', 5, 7)], kind='H0')
+        _station('H3', 37.2592, 127.07, [('2', 5, 7), ('2', 60 * 24 * 31, 7)], kind='H0')
+        got = {s['stat_id']: s for s in search_nearby(37.25, 127.07, now=NOW, restricted=True)['stations']}
+        self.assertEqual({k: s['state'] for k, s in got.items()},
+                         {'H1': 'unknown', 'H2': 'full', 'H3': 'available'})
+        self.assertEqual((got['H1']['charging'], got['H1']['total']), (1, 2))  # 아는 대수는 그대로 알려 준다
 
     def test_restricted_stations_do_not_crowd_out_public_ones(self):
         for i in range(25):
@@ -1319,7 +1336,9 @@ class ApartmentPollTests(TestCase):
 
     def test_same_state_is_saved_only_near_staleness(self):
         self.assertEqual(self.apply(self.feed('AP1', '01', '3')), 0)
-        ChargerState.objects.filter(charger_id='01').update(stat_updated_at=self.now - timedelta(hours=21))
+        ChargerState.objects.filter(charger_id='01').update(stat_updated_at=self.now - timedelta(days=6))
+        self.assertEqual(self.apply(self.feed('AP1', '01', '3')), 0)
+        ChargerState.objects.filter(charger_id='01').update(stat_updated_at=self.now - timedelta(days=8))
         self.assertEqual(self.apply(self.feed('AP1', '01', '3')), 1)
         self.assertEqual(self.row().stat_updated_at, self.now - timedelta(minutes=5))
 

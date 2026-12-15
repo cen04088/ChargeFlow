@@ -49,8 +49,9 @@ LOG_RETENTION       = timedelta(hours=2)
 SUBSCRIPTION_TTL    = timedelta(hours=6)  # 이동 중 한 번의 충전을 위한 구독이므로 짧게 둔다
 BULK_BATCH_SIZE    = 500  # bulk_create/bulk_update 한 쿼리당 행 수 (거대한 쿼리 방지)
 HEARTBEAT_REFRESH   = timedelta(minutes=30)  # 상태 변화 없이 보고 시각만 바뀐 충전기를 다시 저장하는 최소 간격
-# 담기지 않은 아파트는 상태가 바뀐 것만 저장한다. 같은 상태면 '정보 없음'(24시간)이 되기 직전에만 시각을 새로 쓴다.
-APARTMENT_HEARTBEAT = timedelta(hours=20)
+# 담기지 않은 아파트는 상태가 바뀐 것만 저장한다. 같은 상태면 일주일에 한 번만 시각을 새로 쓴다
+# (30일이 지나야 '모름'이 된다: nearby.APARTMENT_STALE).
+APARTMENT_HEARTBEAT = timedelta(days=7)
 VALID_STATS         = {'1', '2', '3', '4', '5', '9'}
 
 
