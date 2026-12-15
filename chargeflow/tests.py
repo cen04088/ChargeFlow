@@ -1334,6 +1334,27 @@ class ApartmentPollTests(TestCase):
         self.assertEqual(self.row().stat, '2')
 
 
+class CronEndpointTests(TestCase):
+    URL = '/internal/cron/poll/'
+
+    @mock.patch.dict('os.environ', {'CRON_SECRET': 'test-secret'})
+    def test_poll_output_goes_to_the_log(self):
+        def fake(name, stdout, stderr):
+            stdout.write('아파트 충전기 3대\n')
+        with mock.patch('chargeflow.cron_views.call_command', side_effect=fake), \
+             self.assertLogs('chargeflow.cron_views', 'INFO') as logs:
+            r = self.client.post(self.URL, HTTP_AUTHORIZATION='Bearer test-secret')
+        self.assertEqual(r.json(), {'ok': True, 'job': 'poll'})  # 응답에는 싣지 않는다
+        self.assertIn('아파트 충전기 3대', logs.output[0])
+
+    @mock.patch.dict('os.environ', {'CRON_SECRET': 'test-secret'})
+    def test_wrong_secret_does_not_run(self):
+        with mock.patch('chargeflow.cron_views.call_command') as call:
+            r = self.client.post(self.URL, HTTP_AUTHORIZATION='Bearer nope')
+        self.assertEqual(r.status_code, 403)
+        call.assert_not_called()
+
+
 class ApartmentPollCycleTests(Fixture):
     """폴링 한 주기에서 저장은 APARTMENT_STATUS_SAVE=1일 때만."""
 

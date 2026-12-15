@@ -6,6 +6,7 @@ Authorization: Bearer <CRON_SECRET> 헤더가 맞아야만 실행된다.
 """
 import hmac
 import io
+import logging
 import os
 
 from django.core.management import call_command
@@ -13,8 +14,20 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_http_methods
 
+logger = logging.getLogger(__name__)
+
+
+def _run_command(name):
+    """명령 출력을 서버 로그(Vercel Logs)에 남긴다. 중간에 실패해도 그때까지의 출력은 남긴다."""
+    out = io.StringIO()
+    try:
+        call_command(name, stdout=out, stderr=out)
+    finally:
+        logger.info('[cron] %s\n%s', name, out.getvalue().rstrip())
+
+
 JOBS = {
-    'poll': lambda: call_command('poll_charger_status', stdout=io.StringIO(), stderr=io.StringIO()),
+    'poll': lambda: _run_command('poll_charger_status'),
 }
 
 
