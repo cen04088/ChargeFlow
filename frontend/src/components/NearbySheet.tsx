@@ -141,10 +141,13 @@ export function NearbySheet({
             />
             {unknownCount(s) > 0 && (
               <p>
-                {s.state === "unknown"
+                {unknownCount(s) === s.total
                   ? "최근 상태 정보가 없어 빈자리를 알 수 없어요"
                   : `${unknownCount(s)}대는 최근 상태 정보가 없어 빈자리를 알 수 없어요`}
               </p>
+            )}
+            {s.restricted && unknownCount(s) < s.total && (
+              <p>마지막으로 보고된 상태로 세었어요</p>
             )}
             <p>공공데이터라 현장과 다를 수 있어요</p>
           </div>

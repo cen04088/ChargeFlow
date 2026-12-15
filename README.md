@@ -112,7 +112,7 @@ chargeflow/
 - API: `GET /api/v1/me/favorites/?min_kw=`, `POST /api/v1/me/favorites/` `{kind: station|complex, ref, consent?}`, `DELETE /api/v1/me/favorites/<id>/`, `POST·DELETE /api/v1/me/favorites/<id>/notify/` `{min_kw}`, `POST /api/v1/me/favorites/feedback/`, `GET /api/v1/public-stations/<stat_id>/?min_kw=`(필터 없는 공용 충전소 상세), `GET /api/v1/complexes/search/?q=`(2글자 이상).
 - 충전 완료 알림: 폴러가 갱신 전후 상태를 비교해 내 차에 맞는 충전기가 **충전중(3) → 충전가능(2)**으로 바뀌면 "충전이 완료된 곳이 있어요"를 보냅니다. 카드 이름 옆 종 버튼으로 곳마다 켜고 끄며, 켜 두면 끌 때까지 유지됩니다. 같은 곳은 3시간 안에 다시 알리지 않고, 한 주기에 사람당 한 건(켠 지 가장 오래된 곳)만 보냅니다. 최소 출력 기준은 앱이 목록을 받을 때 앱 설정으로 맞춥니다. 통신이상·점검 등에서 2로 바뀐 것은 알리지 않습니다. 알림은 토스 앱 사용자만 받을 수 있습니다.
 - 폴러는 내 충전소에 담긴 단지를 매 주기 추적합니다. 담기지 않은 공동주택은 상태가 바뀐 충전기만 따로 반영하며, 환경 변수 `APARTMENT_STATUS_SAVE=1`일 때만 저장합니다. 값이 없으면 로그에 갱신 대상 수만 남깁니다(Supabase Disk IO 한도를 확인한 뒤 켭니다).
-- 주변 검색에 `restricted: true`를 보내면 공동주택·이용 제한 충전소를 최대 20곳 함께 돌려줍니다. 최근 24시간 상태 보고가 없으면 `state: "unknown"`으로 표시합니다.
+- 주변 검색에 `restricted: true`를 보내면 공동주택·이용 제한 충전소를 최대 20곳 함께 돌려줍니다. 공동주택(H0)은 비어 있으면 며칠씩 보고가 없어 30일 안의 마지막 상태로 셉니다(그 밖에는 24시간). 빈 곳이 확인되지 않고 모르는 충전기가 남아 있으면 `state: "unknown"`입니다.
 - 알림 뒤 앱을 열면 "실제로 자리가 있었나요?"를 묻고 `FavoriteAlertFeedback`에 남깁니다(관리자 화면에서 확인). 이 응답으로 알림 규칙을 다듬습니다.
 - 주변 검색은 `speed`(`all`·`fast`·`slow`)로 급속(50kW 이상)·완속을 고릅니다. `speed`를 보내지 않는 이전 앱 버전은 급속만 받습니다. 지도의 빈 곳 핀은 급속이 파랑, 완속이 초록입니다.
 
