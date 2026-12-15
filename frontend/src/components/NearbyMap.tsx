@@ -61,7 +61,8 @@ interface NearbyMapProps {
   onFavoriteSelect?: (id: number) => void;
 }
 
-const MAX_PINS = 30;
+// 서버가 주는 최대: 공용 30곳 + 비개방 20곳
+const MAX_PINS = 50;
 const EMPTY_FAVORITES: FavoritePin[] = [];
 /** 처음 화면에 들어오게 맞출 가까운 충전소 수 */
 const FIT_COUNT = 5;

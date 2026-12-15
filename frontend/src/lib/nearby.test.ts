@@ -22,6 +22,7 @@ import {
   pinText,
   roundCoord,
   rowCaption,
+  unknownCount,
   saveLastLocation,
   sheetRows,
   shouldRefitForInset,
@@ -218,6 +219,18 @@ test("isDotLevel", () => {
   expect(DOT_LEVEL).toBe(7);
   expect(isDotLevel(6)).toBe(false);
   expect(isDotLevel(7)).toBe(true);
+});
+test("상태를 모르는 충전소는 이용 불가가 아니라 확인 안 됨", () => {
+  const s = st({ state: "unknown", available: 0, charging: 0, total: 24 });
+  expect(pinText(s)).toBe("확인 안 됨");
+  expect(pinClass(s)).toBe("nearby-pin nearby-pin--unknown");
+  expect(sheetRows([s])).toMatchObject({ fallback: "unknown", rows: [{ id: 1 }] });
+});
+test("확인 안 된 충전기 수를 목록에 함께 보인다", () => {
+  expect(unknownCount(st({ available: 1, charging: 0, offline: 0, total: 10 }))).toBe(9);
+  expect(unknownCount(st({ available: 3, charging: 0, offline: 0, total: 2 }))).toBe(0);
+  expect(rowCaption(st({ available: 1, charging: 0, total: 10 }))).toBe("약 1.2km · 100kW · 확인 안 됨 9대");
+  expect(rowCaption(st({ state: "unknown", available: 0, charging: 0, total: 10 }))).toBe("약 1.2km · 100kW");
 });
 test("rowCaption marks ultra-fast", () => {
   expect(rowCaption(st({ distance_km: 1.2, power_kw: 200, checked_at: iso(NOW) }))).toBe("약 1.2km · 200kW 초급속");

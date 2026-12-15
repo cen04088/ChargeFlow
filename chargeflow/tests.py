@@ -758,13 +758,21 @@ class NearbyServiceTests(TestCase):
         self.assertEqual(got('slow'), {'H1': True, 'P1': False})
         self.assertEqual(got('fast'), {'L1': True})
 
+    def test_restricted_station_without_recent_status_is_shown_as_unknown(self):
+        _station('H1', 37.2590, 127.07, [('2', 60 * 30, 7), ('9', 5, 7)], kind='H0')
+        _station('P1', 37.2591, 127.07, [('2', 60 * 30, 7)])
+        got = search_nearby(37.25, 127.07, now=NOW, restricted=True)['stations']
+        self.assertEqual([s['stat_id'] for s in got], ['H1'])  # 공용은 지금처럼 뺀다
+        self.assertEqual((got[0]['state'], got[0]['available'], got[0]['total'], got[0]['checked_at']),
+                         ('unknown', 0, 2, None))
+
     def test_restricted_stations_do_not_crowd_out_public_ones(self):
         for i in range(25):
             _station(f'H{i:02}', 37.2501 + i * 0.00001, 127.07, [('2', 5, 7)], kind='H0', limited=True)
         _station('PUB', 37.2600, 127.07, [('2', 5, 7)])
         got = search_nearby(37.25, 127.07, now=NOW, restricted=True)['stations']
         self.assertIn('PUB', [s['stat_id'] for s in got])
-        self.assertLessEqual(sum(1 for s in got if s['restricted']), 10)
+        self.assertEqual(sum(1 for s in got if s['restricted']), 20)
 
     def test_restricted_stations_do_not_stop_radius_growth(self):
         for i in range(3):
@@ -1271,6 +1279,79 @@ class FavoriteAlertTests(Fixture):
             self.run_poll(status_items=[same])
         updated = [r for call in bu.call_args_list for r in call.args[0]]
         self.assertNotIn(row.pk, [r.pk for r in updated])
+
+
+class ApartmentPollTests(TestCase):
+    """내 충전소에 담기지 않은 아파트(H0)의 상태 갱신."""
+
+    def setUp(self):
+        self.now = timezone.now().replace(microsecond=0)
+        PublicStation.objects.create(stat_id='AP1', name='아파트', address='주소', kind='H0', limited=True,
+                                     latitude=37.7, longitude=126.7, power_kw=7, charger_count=2, slow_count=2)
+        PublicStation.objects.create(stat_id='PB1', name='공영', address='주소', latitude=37.7, longitude=126.7,
+                                     power_kw=7, charger_count=1, slow_count=1)
+        for sid, cid in (('AP1', '01'), ('AP1', '02'), ('PB1', '01')):
+            ChargerState.objects.create(stat_id=sid, charger_id=cid, stat='3', output_kw=7,
+                                        stat_updated_at=self.now - timedelta(hours=3),
+                                        charging_since=self.now - timedelta(hours=3))
+
+    def feed(self, sid, cid, stat, ago=timedelta(minutes=5)):
+        at = (self.now - ago).astimezone(poller.ev_api.KST)
+        return {'statId': sid, 'chgerId': cid, 'stat': stat, 'statUpdDt': at.strftime('%Y%m%d%H%M%S')}
+
+    def apply(self, *items, save=True, tracked=()):
+        return poller._apply_apartments(list(items), set(tracked), self.now, save=save)
+
+    def row(self, sid='AP1', cid='01'):
+        return ChargerState.objects.get(stat_id=sid, charger_id=cid)
+
+    def test_changed_state_is_saved_only_for_that_charger(self):
+        self.assertEqual(self.apply(self.feed('AP1', '01', '2'), self.feed('PB1', '01', '2')), 1)
+        row = self.row()
+        self.assertEqual((row.stat, row.charging_since), ('2', None))
+        self.assertEqual(row.stat_updated_at, self.now - timedelta(minutes=5))
+        self.assertEqual(self.row(cid='02').stat, '3')
+        self.assertEqual(self.row('PB1').stat, '3')
+
+    def test_measure_mode_counts_without_saving(self):
+        self.assertEqual(self.apply(self.feed('AP1', '01', '2'), save=False), 1)
+        self.assertEqual(self.row().stat, '3')
+
+    def test_same_state_is_saved_only_near_staleness(self):
+        self.assertEqual(self.apply(self.feed('AP1', '01', '3')), 0)
+        ChargerState.objects.filter(charger_id='01').update(stat_updated_at=self.now - timedelta(hours=21))
+        self.assertEqual(self.apply(self.feed('AP1', '01', '3')), 1)
+        self.assertEqual(self.row().stat_updated_at, self.now - timedelta(minutes=5))
+
+    def test_older_event_tracked_and_unknown_chargers_are_ignored(self):
+        self.assertEqual(self.apply(self.feed('AP1', '01', '2', ago=timedelta(hours=4))), 0)
+        self.assertEqual(self.apply(self.feed('AP1', '01', '2'), tracked={'AP1'}), 0)
+        self.assertEqual(self.apply(self.feed('AP1', '99', '2'), self.feed('ZZ', '01', '2')), 0)
+        self.assertEqual(ChargerState.objects.count(), 3)
+
+    def test_latest_event_wins_when_a_charger_repeats(self):
+        self.apply(self.feed('AP1', '01', '2', ago=timedelta(minutes=1)), self.feed('AP1', '01', '5'))
+        self.assertEqual(self.row().stat, '2')
+
+
+class ApartmentPollCycleTests(Fixture):
+    """폴링 한 주기에서 저장은 APARTMENT_STATUS_SAVE=1일 때만."""
+
+    def check(self, env, expected):
+        PublicStation.objects.create(stat_id='AP9', name='아파트', address='주소', kind='H0', latitude=37.7,
+                                     longitude=126.7, power_kw=7, charger_count=1, slow_count=1)
+        ChargerState.objects.create(stat_id='AP9', charger_id='01', stat='3', output_kw=7,
+                                    stat_updated_at=timezone.now() - timedelta(hours=3))
+        at = timezone.now().astimezone(poller.ev_api.KST).strftime('%Y%m%d%H%M%S')
+        with mock.patch.dict('os.environ', env):
+            self.run_poll(status_items=[item('AP9', '01', '2', at)])
+        self.assertEqual(ChargerState.objects.get(stat_id='AP9').stat, expected)
+
+    def test_default_only_measures(self):
+        self.check({'APARTMENT_STATUS_SAVE': ''}, '3')
+
+    def test_switch_saves(self):
+        self.check({'APARTMENT_STATUS_SAVE': '1'}, '2')
 
 
 class FavoriteApiTests(TestCase):

@@ -233,6 +233,7 @@ test("충전소가 없으면 none, 빈 곳이 없으면 충전 중인 곳 목록
 });
 
 test("대체 목록 문구는 충전 중·이용 불가에 맞춘다", () => {
+  expect(fallbackCopy("unknown", 5).desc).toBe("최근 상태 정보가 없는 곳만 있어요");
   expect(fallbackCopy("full", 30)).toEqual({
     title: "30km 안에 지금 빈 충전소가 없어요",
     desc: "충전 중인 곳을 가까운 순서로 보여 드려요",

@@ -37,7 +37,15 @@ export type PinMode = "count" | "power";
 
 export function pinText(s: NearbyStation): string {
   if (s.state === "available") return `${s.available}대`;
+  if (s.state === "unknown") return "확인 안 됨";
   return s.state === "full" ? "충전 중" : "이용 불가";
+}
+
+/** 최근 상태 보고가 없어 비었는지 알 수 없는 대수 */
+export function unknownCount(
+  s: Pick<NearbyStation, "available" | "charging" | "offline" | "total">,
+): number {
+  return Math.max(0, s.total - s.available - s.charging - s.offline);
 }
 
 export function countText(s: NearbyStation): string {
@@ -201,13 +209,15 @@ export function checkedText(iso: string | null, now: number): string {
 
 /** 목록 줄 둘째 줄: 거리 · 출력(완속·초급속 표시). 상태 변경 시각은 보이지 않는다 */
 export function rowCaption(s: NearbyStation): string {
+  // 전부 모르는 곳은 오른쪽 글자가 이미 "확인 안 됨"이다
+  const unknown = s.state === "unknown" ? 0 : unknownCount(s);
   return `약 ${formatKm(s.distance_km)} · ${s.power_kw}kW${
     s.speed === "slow" ? " 완속" : isUltraFast(s) ? " 초급속" : ""
-  }`;
+  }${unknown > 0 ? ` · 확인 안 됨 ${unknown}대` : ""}`;
 }
 
-/** 빈 곳이 없을 때 대신 보여 주는 목록 종류: 충전 중 → 이용 불가 순 */
-export type ListFallback = false | "full" | "unavailable";
+/** 빈 곳이 없을 때 대신 보여 주는 목록 종류: 충전 중 → 이용 불가 → 확인 안 됨 순 */
+export type ListFallback = false | "full" | "unavailable" | "unknown";
 
 /** 목록에 올릴 묶음: 빈 곳 → 없으면 충전 중 → 없으면 이용 불가. 자르지 않는다 */
 export function sheetRows(stations: NearbyStation[]): {
@@ -223,6 +233,10 @@ export function sheetRows(stations: NearbyStation[]): {
   if (pool.length === 0) {
     pool = stations.filter((s) => s.state === "unavailable");
     fallback = "unavailable";
+  }
+  if (pool.length === 0) {
+    pool = stations.filter((s) => s.state === "unknown");
+    fallback = "unknown";
   }
   if (pool.length === 0) fallback = false;
   return { rows: pool, fallback };
