@@ -149,7 +149,9 @@ fixture는 고속도로 데이터를 채웁니다. 주변 충전소 목록도 �
 
 ---
 
-## ☁️ 배포 (Railway)
+## ☁️ 배포
+
+이전 Railway 구성(참고용):
 
 - `web`: migrate → collectstatic → loaddata → gunicorn
 - `chargeflow-cron` 서비스: 크론 `*/10 * * * *`(5분도 가능), 시작 명령 `python manage.py poll_charger_status` (1회 실행·조회 범위 10분)
@@ -159,6 +161,13 @@ fixture는 고속도로 데이터를 채웁니다. 주변 충전소 목록도 �
   - 호출량: 스캔 약 60회/일 + 폴러 약 450회/일 → 한도(1,000회/일) 안
 - 공유 PostgreSQL을 사용하도록 세 서비스에 `DATABASE_URL`을 설정합니다. 데이터 수집 서비스에는 `PUBLIC_DATA_API_KEY`를 설정합니다. web에는 `TOSS_APP_NAME`(CORS)과 지도·주소 검색용 `KAKAO_JS_KEY`를 설정합니다.
 - 알림 발송은 `TOSS_MTLS_CERT`·`TOSS_MTLS_KEY`와 콘솔에서 승인된 템플릿 코드가 있을 때만 동작
+
+### 운영 환경 (2026-12 이후, Vercel + Supabase)
+
+Railway는 더 이상 쓰지 않습니다.
+- API: Vercel. `main`에 푸시하면 배포되고, 환경 변수도 Vercel에 둡니다(`APARTMENT_STATUS_SAVE` 포함).
+- 폴러: Supabase `pg_cron`이 10분마다 `/internal/cron/poll/`(`CRON_SECRET` 필요)을 부릅니다. 출력은 Vercel Logs에서 `[cron]`으로 찾습니다.
+- 전국 동기화: GitHub Actions `sync public stations`(하루 1회)
 
 ### 내 충전소 기능 배포 순서
 
