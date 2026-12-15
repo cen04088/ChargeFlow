@@ -175,7 +175,8 @@ export interface NotifySubscription {
   deliverable?: boolean;
 }
 
-export type NearbyState = "available" | "full" | "unavailable";
+/** unknown: 최근 상태 보고가 없는 비개방 충전소 */
+export type NearbyState = "available" | "full" | "unavailable" | "unknown";
 
 /** 주변 검색의 충전 속도 조건 */
 export type Speed = "all" | "fast" | "slow";

@@ -136,6 +136,12 @@ export function fallbackCopy(
   fallback: Exclude<ListFallback, false>,
   radiusKm: number,
 ): { title: string; desc: string } {
+  if (fallback === "unknown") {
+    return {
+      title: `${radiusKm}km 안에 빈자리를 확인한 충전소가 없어요`,
+      desc: "최근 상태 정보가 없는 곳만 있어요",
+    };
+  }
   return fallback === "full"
     ? {
         title: `${radiusKm}km 안에 지금 빈 충전소가 없어요`,

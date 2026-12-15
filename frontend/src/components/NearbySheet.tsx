@@ -3,7 +3,7 @@ import { adaptive } from "@toss/tds-colors";
 
 import type { NearbyStation } from "../api/types";
 import { chargerSlots } from "../lib/favorites";
-import { countText } from "../lib/nearby";
+import { countText, unknownCount } from "../lib/nearby";
 import { connectorName } from "../lib/store";
 import { logClick, openDirections } from "../lib/toss";
 import { ChargerSlots } from "./ChargerSlots";
@@ -125,7 +125,9 @@ export function NearbySheet({
               <span>
                 {s.state === "available"
                   ? ` / ${s.total}대`
-                  : ` · ${s.available} / ${s.total}대`}
+                  : s.state === "unknown"
+                    ? ` · 전체 ${s.total}대`
+                    : ` · ${s.available} / ${s.total}대`}
               </span>
             </div>
             {/* 내 충전소 화면과 같은 충전기 칸: 한 대 = 칸 하나 */}
@@ -134,12 +136,16 @@ export function NearbySheet({
                 available: s.available,
                 charging: s.charging,
                 offline: s.offline,
-                unknown: Math.max(
-                  0,
-                  s.total - s.available - s.charging - s.offline,
-                ),
+                unknown: unknownCount(s),
               })}
             />
+            {unknownCount(s) > 0 && (
+              <p>
+                {s.state === "unknown"
+                  ? "최근 상태 정보가 없어 빈자리를 알 수 없어요"
+                  : `${unknownCount(s)}대는 최근 상태 정보가 없어 빈자리를 알 수 없어요`}
+              </p>
+            )}
             <p>공공데이터라 현장과 다를 수 있어요</p>
           </div>
           <Detail

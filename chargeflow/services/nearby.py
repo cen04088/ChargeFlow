@@ -16,7 +16,7 @@ RADII_KM = (5, 10, 20, 30)
 MIN_AVAILABLE_STATIONS = 3
 MAX_AVAILABLE = 20
 MAX_OTHER = 10
-MAX_RESTRICTED = 10  # 비개방 충전소는 가까운 순으로 이만큼만(공용 충전소를 밀어내지 않게)
+MAX_RESTRICTED = 20  # 비개방 충전소는 가까운 순으로 이만큼만(공용 충전소를 밀어내지 않게)
 KOREA_LAT = (33.0, 38.7)
 KOREA_LNG = (124.5, 132.0)
 FAST_KW = 50
@@ -134,7 +134,12 @@ def _scan(lat, lng, radius, connector, now, cache, min_kw=0, speed='all', restri
     _fetch_states([st.stat_id for _, st in cands], speed, cache)
     result = []
     for dist, st in cands:
-        status = station_status(cache[st.stat_id], now)
+        rows = cache[st.stat_id]
+        status = station_status(rows, now)
+        if status is None and is_restricted(st):
+            # 아파트는 오래 보고가 없는 곳이 많다. 빼면 있는 충전소가 없는 것처럼 보여 '모름'으로 남긴다
+            status = {'available': 0, 'charging': 0, 'offline': 0, 'total': len(rows),
+                      'state': 'unknown', 'checked_at': None}
         if status is not None:
             result.append((dist, st, status))
     return result

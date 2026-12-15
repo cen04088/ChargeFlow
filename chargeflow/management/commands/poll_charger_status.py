@@ -31,6 +31,7 @@ from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import close_old_connections, connection, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from chargeflow.models import (
@@ -48,6 +49,8 @@ LOG_RETENTION       = timedelta(hours=2)
 SUBSCRIPTION_TTL    = timedelta(hours=6)  # 이동 중 한 번의 충전을 위한 구독이므로 짧게 둔다
 BULK_BATCH_SIZE    = 500  # bulk_create/bulk_update 한 쿼리당 행 수 (거대한 쿼리 방지)
 HEARTBEAT_REFRESH   = timedelta(minutes=30)  # 상태 변화 없이 보고 시각만 바뀐 충전기를 다시 저장하는 최소 간격
+# 담기지 않은 아파트는 상태가 바뀐 것만 저장한다. 같은 상태면 '정보 없음'(24시간)이 되기 직전에만 시각을 새로 쓴다.
+APARTMENT_HEARTBEAT = timedelta(hours=20)
 VALID_STATS         = {'1', '2', '3', '4', '5', '9'}
 
 
@@ -137,8 +140,68 @@ def _apply_items(items, tracked, now, *, create_for=None, log_for=None):
     return len(logs)
 
 
+def _apply_apartments(items, tracked, now, *, save):
+    """내 충전소에 담기지 않은 공동주택(H0)의 상태 반영. 저장할(한) 충전기 수를 돌려준다.
+
+    전국 아파트 충전기는 수가 많아 DB 읽기·쓰기를 아낀다: 이번 피드에 나온 충전소만 확인하고,
+    저장된 값과 상태가 다르거나 시각이 APARTMENT_HEARTBEAT보다 오래된 줄만 읽어 고친다.
+    save=False면 세기만 한다(쓰기 양을 먼저 재는 용도)."""
+    latest = {}  # (stat_id, charger_id) → (보고 시각, 상태, 항목): 같은 충전기가 여러 번 오면 최신만
+    for item in items:
+        stat_id    = str(item.get('statId') or '').strip()
+        charger_id = str(item.get('chgerId') or '').strip()
+        updated_at = ev_api.parse_stat_updated(item.get('statUpdDt'))
+        if not stat_id or not charger_id or updated_at is None or stat_id in tracked:
+            continue
+        stat = str(item.get('stat') or '9').strip()
+        if stat not in VALID_STATS:
+            stat = '9'
+        key = (stat_id, charger_id)
+        if key not in latest or updated_at > latest[key][0]:
+            latest[key] = (updated_at, stat, item)
+
+    feed_ids = sorted({sid for sid, _ in latest})
+    apartments = set()
+    for i in range(0, len(feed_ids), BULK_BATCH_SIZE):
+        apartments |= set(PublicStation.objects.filter(
+            is_active=True, kind='H0', stat_id__in=feed_ids[i:i + BULK_BATCH_SIZE],
+        ).values_list('stat_id', flat=True))
+
+    ids_by_stat = {}
+    for (sid, _), (_, stat, _) in latest.items():
+        if sid in apartments:
+            ids_by_stat.setdefault(stat, set()).add(sid)
+
+    to_update = []
+    for stat, sids in ids_by_stat.items():
+        sids = sorted(sids)
+        for i in range(0, len(sids), BULK_BATCH_SIZE):
+            rows = (ChargerState.objects
+                    .filter(stat_id__in=sids[i:i + BULK_BATCH_SIZE])
+                    .filter(~Q(stat=stat) | Q(stat_updated_at__isnull=True)
+                            | Q(stat_updated_at__lt=now - APARTMENT_HEARTBEAT))
+                    .only('id', 'stat_id', 'charger_id', 'stat', 'stat_updated_at'))
+            for row in rows:
+                found = latest.get((row.stat_id, row.charger_id))
+                if found is None or found[1] != stat:
+                    continue
+                updated_at, _, item = found
+                if row.stat_updated_at and updated_at <= row.stat_updated_at:
+                    continue
+                row.stat            = stat
+                row.stat_updated_at = updated_at
+                row.charging_since  = ev_api.parse_stat_updated(item.get('nowTsdt')) if stat == '3' else None
+                row.synced_at       = now
+                to_update.append(row)
+    if save:
+        ChargerState.objects.bulk_update(
+            to_update, ['stat', 'stat_updated_at', 'charging_since', 'synced_at'], batch_size=BULK_BATCH_SIZE)
+    return len(to_update)
+
+
 def _public_ids():
-    """전국 충전소(PublicStation) 중 활성 statId. 공동주택(H0)은 내 충전소에 담긴 단지 주소만 추적한다."""
+    """전국 충전소(PublicStation) 중 활성 statId. 공동주택(H0)은 내 충전소에 담긴 단지 주소만 추적한다.
+    나머지 공동주택은 _apply_apartments가 따로 다룬다."""
     active = PublicStation.objects.filter(is_active=True)
     ids = set(active.exclude(kind='H0').values_list('stat_id', flat=True))
     addresses = set(FavoriteStation.objects.filter(kind=FavoriteStation.COMPLEX).values_list('ref', flat=True))
@@ -280,7 +343,8 @@ def run_cycle(api_key, stdout, force_baseline=False, interval_sec=300, period=No
             stdout.write(f'  📥 휴게소 상태 다시 맞춤(공백 {gap.total_seconds() / 60:.0f}분): 변화 {changed}건'
                          if gap else f'  📥 휴게소 상태 다시 맞춤: 변화 {changed}건')
 
-        changed = _apply_items(ev_api.fetch_status_changes(api_key, period=period), tracked, now,
+        feed = list(ev_api.fetch_status_changes(api_key, period=period))
+        changed = _apply_items(feed, tracked, now,
                                create_for=own_ids, log_for=own_ids)
         status.last_status_at = now
         status.last_error     = ''
@@ -301,6 +365,11 @@ def run_cycle(api_key, stdout, force_baseline=False, interval_sec=300, period=No
     _notify_cleared(transitions, now, stdout)
     _notify_favorites(transitions, now, stdout)
     favorite_alerts.notify_completed(fav_before, now, stdout)
+
+    save = os.getenv('APARTMENT_STATUS_SAVE') == '1'
+    count = _apply_apartments(feed, tracked, now, save=save)
+    stdout.write(f'  🏢 아파트 충전기 {count}대 ' + ('갱신' if save else '갱신 대상(재기만 함, 저장 안 함)')
+                 + f' · 이번 피드 {len(feed)}건')
 
     ChargerStatusLog.objects.filter(checked_at__lt=now - LOG_RETENTION).delete()
 
