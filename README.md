@@ -165,8 +165,8 @@ fixture는 고속도로 데이터를 채웁니다. 주변 충전소 목록도 �
 ### 운영 환경 (2026-12 이후, Vercel + Supabase)
 
 Railway는 더 이상 쓰지 않습니다.
-- API: Vercel. `main`에 푸시하면 배포되고, 환경 변수도 Vercel에 둡니다(`APARTMENT_STATUS_SAVE` 포함).
-- 폴러: Supabase `pg_cron`이 10분마다 `/internal/cron/poll/`(`CRON_SECRET` 필요)을 부릅니다. 출력은 Vercel Logs에서 `[cron]`으로 찾습니다.
+- API: Vercel. `main`에 푸시하면 배포되고, API용 환경 변수도 Vercel에 둡니다.
+- 폴러: GitHub Actions `poll chargers`. Supabase `pg_cron`이 10분마다 `workflow_dispatch`로 실행합니다(GitHub 토큰은 Supabase Vault). 출력은 Actions 실행 로그에서 봅니다. 알림용 `TOSS_MTLS_CERT`·`TOSS_MTLS_KEY`는 저장소 Secrets에, `APARTMENT_STATUS_SAVE`는 저장소 Variables에 둡니다. Vercel의 `/internal/cron/poll/`은 비상용으로만 남겨 둡니다(무료 CPU 월 4시간을 넘깁니다).
 - 전국 동기화: GitHub Actions `sync public stations`(하루 1회). Supabase Disk IO를 아끼려고 바뀐 줄만 저장하며, 실행 로그에 지역별 저장 수가 남습니다.
 
 ### 내 충전소 기능 배포 순서

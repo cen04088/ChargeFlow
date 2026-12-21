@@ -17,7 +17,7 @@ import math
 from collections import defaultdict
 from datetime import timedelta
 
-from django.db.models import F
+from django.db.models import Case, F, FloatField, IntegerField, Value, When
 from django.utils import timezone
 
 from chargeflow.models import (
@@ -82,6 +82,8 @@ def recompute_all(now=None):
 
     existing = {c.ra_node_id: c for c in StationCongestion.objects.all()}
     transitions = []
+    to_create, to_update = [], []
+    saved_at = timezone.now()
 
     ra_ids = HighwayNode.objects.filter(node_type='RA', is_active=True).values_list('id', flat=True)
     for ra_id in ra_ids:
@@ -102,11 +104,16 @@ def recompute_all(now=None):
         row.offline          = offline
         row.total            = len(stats)
         row.change_count_30m = min(turnover, 32767)
-        row.save()
+        row.updated_at       = saved_at  # bulk_update는 auto_now를 채우지 않는다
+        (to_update if row.pk else to_create).append(row)
 
         if prev_level != level:
             transitions.append((ra_id, prev_level, level))
 
+    # 폴러가 DB에서 먼 곳(GitHub Actions)에서 돌므로 휴게소마다 쿼리하지 않고 묶어 저장한다
+    StationCongestion.objects.bulk_create(to_create)
+    StationCongestion.objects.bulk_update(
+        to_update, ['level', 'available', 'charging', 'offline', 'total', 'change_count_30m', 'updated_at'])
     return transitions
 
 
@@ -143,22 +150,32 @@ def record_samples(now=None):
     rows  = StationCongestion.objects.exclude(level='unknown').values_list(
         'ra_node_id', 'level', 'available', 'charging',
     )
+    votes = {}  # ra_id → (대기 여부 0/1, 빈 충전기 비율)
     for ra_id, level, available, charging in rows:
         operating = available + charging
-        ratio     = (available / operating) if operating else 0.0
-        waiting   = 1 if level in StationCongestion.WAITING_LEVELS else 0
-        updated = CongestionSample.objects.filter(
-            ra_node_id=ra_id, weekday=local.weekday(), hour=local.hour,
-        ).update(
+        votes[ra_id] = (1 if level in StationCongestion.WAITING_LEVELS else 0,
+                        (available / operating) if operating else 0.0)
+    if not votes:
+        return
+
+    bucket = CongestionSample.objects.filter(
+        ra_node_id__in=votes, weekday=local.weekday(), hour=local.hour)
+    known  = set(bucket.values_list('ra_node_id', flat=True))
+    if known:
+        bucket.filter(ra_node_id__in=known).update(
             samples=F('samples') + 1,
-            waiting_samples=F('waiting_samples') + waiting,
-            available_sum=F('available_sum') + ratio,
+            waiting_samples=F('waiting_samples') + Case(
+                When(ra_node_id__in=[r for r in known if votes[r][0]], then=Value(1)),
+                default=Value(0), output_field=IntegerField()),
+            available_sum=F('available_sum') + Case(
+                *[When(ra_node_id=r, then=Value(votes[r][1])) for r in known],
+                default=Value(0.0), output_field=FloatField()),
         )
-        if not updated:
-            CongestionSample.objects.create(
-                ra_node_id=ra_id, weekday=local.weekday(), hour=local.hour,
-                samples=1, waiting_samples=waiting, available_sum=ratio,
-            )
+    CongestionSample.objects.bulk_create([
+        CongestionSample(ra_node_id=r, weekday=local.weekday(), hour=local.hour,
+                         samples=1, waiting_samples=waiting, available_sum=ratio)
+        for r, (waiting, ratio) in votes.items() if r not in known
+    ])
 
 
 def weekly_pattern(ra_id, weekday):

@@ -4,18 +4,19 @@ from unittest import mock
 
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.db import IntegrityError
+from django.db import IntegrityError, connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from chargeflow.management.commands import poll_charger_status as poller
 from chargeflow.models import (
-    ChargerState, ChargerStatusLog, CongestionNotifySubscription, Highway, HighwayNode,
+    ChargerState, ChargerStatusLog, CongestionNotifySubscription, CongestionSample, Highway, HighwayNode,
     HighwayNodeCharger, FavoriteAlertFeedback, FavoriteStation, PollerStatus, PublicStation, StationCongestion, UserRoute,
 )
 from chargeflow.services import ev_api
-from chargeflow.services.congestion import compute_level, recompute_all
+from chargeflow.services.congestion import compute_level, record_samples, recompute_all
 from chargeflow.services.nearby import PUBLIC_STALE, feed_is_stale, in_korea, search_nearby, station_status
 from chargeflow.services.favorites import search_complexes
 from chargeflow.services.public_catalog import deactivate_missing, freshness_report, is_cataloged, sync_items
@@ -136,6 +137,34 @@ class PollerTests(Fixture):
         row.refresh_from_db()
         self.assertEqual(row.stat_updated_at, ev_api.parse_stat_updated('20261119123000'))
         self.assertEqual(ChargerStatusLog.objects.filter(stat_id='ST1').count(), 1)
+
+    def test_public_heartbeat_is_saved_hourly(self):
+        first = ev_api.parse_stat_updated('20261119120000')
+        ChargerState.objects.create(stat_id='PUB1', charger_id='01', stat='2', zcode='41', stat_updated_at=first)
+        base = {'statId': 'PUB1', 'chgerId': '01', 'stat': '2', 'zcode': '41'}
+        for reported, saved in (('20261119124000', first),
+                                ('20261119130000', ev_api.parse_stat_updated('20261119130000'))):
+            poller._apply_items([dict(base, statUpdDt=reported)], {'PUB1'}, timezone.now(),
+                                create_for=set(), log_for=set())
+            self.assertEqual(ChargerState.objects.get(stat_id='PUB1').stat_updated_at, saved)
+
+    def test_samples_accumulate_per_rest_area(self):
+        now = timezone.now()
+        StationCongestion.objects.create(ra_node=self.ra_down, level='jammed', available=0, charging=2)
+        StationCongestion.objects.create(ra_node=self.ra_up, level='smooth', available=3, charging=1)
+        record_samples(now)
+        record_samples(now)
+        rows = {s.ra_node_id: (s.samples, s.waiting_samples, s.available_sum) for s in CongestionSample.objects.all()}
+        self.assertEqual(rows, {self.ra_down.id: (2, 2, 0.0), self.ra_up.id: (2, 0, 1.5)})
+
+    def test_recompute_query_count_does_not_grow_with_rest_areas(self):
+        recompute_all()
+        before = StationCongestion.objects.get(ra_node=self.ra_down).updated_at
+        with CaptureQueriesContext(connection) as ctx:
+            recompute_all()
+            record_samples()
+        self.assertLess(len(ctx), 14)
+        self.assertGreater(StationCongestion.objects.get(ra_node=self.ra_down).updated_at, before)
 
     def test_apply_items_accepts_generator(self):
         gen = (i for i in [item('ST1', '01', '2')])

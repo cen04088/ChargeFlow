@@ -49,6 +49,7 @@ LOG_RETENTION       = timedelta(hours=2)
 SUBSCRIPTION_TTL    = timedelta(hours=6)  # 이동 중 한 번의 충전을 위한 구독이므로 짧게 둔다
 BULK_BATCH_SIZE    = 500  # bulk_create/bulk_update 한 쿼리당 행 수 (거대한 쿼리 방지)
 HEARTBEAT_REFRESH   = timedelta(minutes=30)  # 상태 변화 없이 보고 시각만 바뀐 충전기를 다시 저장하는 최소 간격
+PUBLIC_HEARTBEAT    = timedelta(hours=1)  # 휴게소·우회가 아닌 전국 충전소의 같은 간격 (24시간이 지나야 '정보 없음': nearby.PUBLIC_STALE)
 # 담기지 않은 아파트는 상태가 바뀐 것만 저장한다. 같은 상태면 일주일에 한 번만 시각을 새로 쓴다
 # (30일이 지나야 '모름'이 된다: nearby.APARTMENT_STALE).
 APARTMENT_HEARTBEAT = timedelta(days=7)
@@ -112,14 +113,16 @@ def _apply_items(items, tracked, now, *, create_for=None, log_for=None):
             'zcode':           row.zcode or zcode,
         }
         # 값이 하나도 안 바뀐 충전기는 다시 쓰지 않는다.
-        # 상태는 그대로이고 보고 시각만 새로 온 경우(충전기 주기 보고)는 HEARTBEAT_REFRESH마다만 반영한다.
+        # 상태는 그대로이고 보고 시각만 새로 온 경우(충전기 주기 보고)는 HEARTBEAT_REFRESH마다,
+        # 새 줄을 만들지 않는 전국 충전소는 PUBLIC_HEARTBEAT마다만 반영한다.
         # (매 주기 수만 줄을 통째로 고쳐 쓰면 Supabase 무료의 Disk IO 한도를 넘긴다)
         same_state = all(getattr(row, field) == value for field, value in new_values.items()
                          if field != 'stat_updated_at')
         reported   = new_values['stat_updated_at']
+        heartbeat  = HEARTBEAT_REFRESH if stat_id in create_for else PUBLIC_HEARTBEAT
         if same_state and (
             reported == row.stat_updated_at
-            or (row.stat_updated_at and reported and reported - row.stat_updated_at < HEARTBEAT_REFRESH)
+            or (row.stat_updated_at and reported and reported - row.stat_updated_at < heartbeat)
         ):
             continue
         if row.stat != stat and stat_id in log_for:
