@@ -1,0 +1,50 @@
+name: poll once
+
+on:
+  workflow_call:
+    inputs:
+      last:
+        type: boolean
+        default: false
+    outputs:
+      reached:
+        description: 공공데이터 API에 접속됐는지 (true/false)
+        value: ${{ jobs.poll.outputs.reached }}
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    outputs:
+      reached: ${{ steps.check.outputs.reached }}
+    steps:
+      - name: check API connection
+        id: check
+        run: |
+          reached=false
+          for i in 1 2; do
+            # HTTP 상태와 관계없이 연결만 되면 된다
+            if curl -s -o /dev/null --connect-timeout 8 --max-time 20 https://apis.data.go.kr/; then
+              reached=true; break
+            fi
+          done
+          echo "reached=$reached" | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.reached == 'true' || inputs.last
+      - uses: actions/setup-python@v5
+        if: steps.check.outputs.reached == 'true' || inputs.last
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -q -r requirements.txt
+        if: steps.check.outputs.reached == 'true' || inputs.last
+      - name: poll_charger_status
+        if: steps.check.outputs.reached == 'true' || inputs.last
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          PUBLIC_DATA_API_KEY: ${{ secrets.DATA_API_KEY }}
+          TOSS_MTLS_CERT: ${{ secrets.TOSS_MTLS_CERT }}
+          TOSS_MTLS_KEY: ${{ secrets.TOSS_MTLS_KEY }}
+          TOSS_TEMPLATE_HOME_CHARGE_DONE: chargeflow-charge-done
+          APARTMENT_STATUS_SAVE: ${{ vars.APARTMENT_STATUS_SAVE }}
+        run: python manage.py poll_charger_status

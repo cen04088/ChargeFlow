@@ -2,6 +2,9 @@ name: poll chargers
 
 # Supabase pg_cron이 10분마다 workflow_dispatch로 실행한다 (GitHub schedule은 몇 시간씩 늦어져 쓰지 않는다).
 # Vercel 무료의 CPU 한도(월 4시간)를 넘겨서 폴러를 여기로 옮겼다.
+#
+# 일부 러너에서는 공공데이터 API에 접속 자체가 안 된다(2026-12-21: 8회 중 2회, 같은 러너에서 재시도해도 실패).
+# 접속이 안 되면 수집하지 않고 새 러너(다른 IP)로 넘긴다. 마지막 시도는 접속 여부와 관계없이 실행해 오류를 기록한다.
 on:
   workflow_dispatch:
 
@@ -13,22 +16,18 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  poll:
-    runs-on: ubuntu-latest
-    timeout-minutes: 9
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -q -r requirements.txt
-      - name: poll_charger_status
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          PUBLIC_DATA_API_KEY: ${{ secrets.DATA_API_KEY }}
-          TOSS_MTLS_CERT: ${{ secrets.TOSS_MTLS_CERT }}
-          TOSS_MTLS_KEY: ${{ secrets.TOSS_MTLS_KEY }}
-          TOSS_TEMPLATE_HOME_CHARGE_DONE: chargeflow-charge-done
-          APARTMENT_STATUS_SAVE: ${{ vars.APARTMENT_STATUS_SAVE }}
-        run: python manage.py poll_charger_status
+  first:
+    uses: ./.github/workflows/poll-once.yml
+    secrets: inherit
+  second:
+    needs: first
+    if: needs.first.outputs.reached == 'false'
+    uses: ./.github/workflows/poll-once.yml
+    secrets: inherit
+  third:
+    needs: second
+    if: needs.second.outputs.reached == 'false'
+    uses: ./.github/workflows/poll-once.yml
+    with:
+      last: true
+    secrets: inherit
