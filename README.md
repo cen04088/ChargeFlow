@@ -11,7 +11,7 @@
 | 구분 | 주소 | 설명 |
 |---|---|---|
 | **서비스** | [전기차 충전 도우미 열기](https://tossminiapp.com/s/rofs4ycg) | 토스 앱에서 설치 없이 바로 쓰는 미니앱입니다. |
-| **웹 버전** | [cen04088.github.io/ChargeFlow](https://cen04088.github.io/ChargeFlow/) | 토스 앱 없이 브라우저에서 둘러보는 데모입니다. 충전소 정보는 실제 데이터이고 첫 화면은 서울 지도로 시작합니다. 충전 완료 알림은 토스 앱에서만 받을 수 있습니다. |
+| **웹 버전** | [cen04088.github.io/ChargeFlow](https://cen04088.github.io/ChargeFlow/) | 토스 앱 없이 브라우저에서 둘러보는 전시용 화면입니다. 2026년 12월 25일에 저장한 실제 데이터를 보여 주며 실시간으로 바뀌지 않습니다. 주변 충전소는 주요 도시와 관광지만 담았습니다. |
 | **API 서버** | [chargeflow-api.vercel.app](https://chargeflow-api.vercel.app/api/v1/highways/) | Vercel에 배포한 Django API입니다. 링크를 열면 고속도로 노선 목록(JSON)이 나옵니다. |
 
 ## 앱 화면

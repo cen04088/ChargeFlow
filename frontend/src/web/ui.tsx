@@ -18,6 +18,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { takenAt } from "./clock.ts";
 import { showToast } from "./toast";
 import "./ui.css";
 
@@ -574,6 +575,13 @@ const DialogContext = createContext<{
 }>({ openConfirm: () => Promise.resolve(false) });
 export const useDialog = () => useContext(DialogContext);
 
+const NOTICE = `전시용 화면 · ${new Date(takenAt).toLocaleString("ko-KR", {
+  timeZone: "Asia/Seoul",
+  month: "long",
+  day: "numeric",
+  hour: "numeric",
+})} 데이터예요`;
+
 /** @toss/tds-mobile-ait의 TDSMobileAITProvider 자리에 들어간다 */
 export function TDSMobileAITProvider({
   children,
@@ -594,6 +602,7 @@ export function TDSMobileAITProvider({
   };
   return (
     <DialogContext.Provider value={dialog}>
+      <p className="w-notice">{NOTICE}</p>
       {children}
       {asking && (
         <Modal className="w-confirm" aria-label={asking.title} onClose={() => answer(false)}>

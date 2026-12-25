@@ -186,3 +186,22 @@ button.w-row:active { background: var(--canvas); }
 @media (prefers-reduced-motion: reduce) {
   .w-sheet__panel, .w-skeleton__row { animation: none; }
 }
+
+/* 전시용 안내 띠. 화면 높이를 쓰는 배치는 띠만큼 줄인다 */
+:root { --notice-h: 32px; }
+.w-notice {
+  position: sticky;
+  z-index: 6;
+  top: 0;
+  display: grid;
+  place-items: center;
+  height: var(--notice-h);
+  margin: 0;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+}
+#root .page { min-height: calc(100dvh - var(--notice-h)); }
+#root .page--map { height: calc(100dvh - var(--notice-h)); min-height: 0; }
+#root .sticky-bar { top: var(--notice-h); }

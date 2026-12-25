@@ -52,6 +52,8 @@ npm run build
 
 `npm run build:web`은 토스 앱 밖에서 여는 웹 버전을 `dist-web/`에 만듭니다. TDS와 앱인토스 SDK는 앱인토스 안에서만 쓸 수 있어 [웹 빌드 설정](vite.web.config.ts)이 이를 [src/web](src/web)의 부품으로 바꿔 끼웁니다. 화면 코드는 두 버전이 함께 씁니다. 화면에서 새 TDS 부품이나 속성을 쓰면 `src/web/ui.tsx`에도 추가하세요.
 
+웹 버전은 전시용이라 충전 상태를 서버에서 받지 않습니다. [src/web/api.ts](src/web/api.ts)가 `src/web/demo`에 저장한 데이터로 답하고, 내 충전소와 설정은 브라우저에만 저장합니다. 시각 표시는 [데이터를 받은 시각](src/web/clock.ts)에 맞춥니다. 서버에서 받는 것은 카카오맵 키뿐입니다. 데이터를 새로 받으려면 `node scripts/snapshot-demo.mjs`를 실행한 뒤 커밋하고, [프로젝트 README](../README.md)의 날짜도 고치세요.
+
 `main`에 프런트엔드 변경을 푸시하면 GitHub Actions가 빌드해 `gh-pages` 브랜치에 올립니다. 카카오맵을 쓸 수 없는 주소에서는 [공개 지도](src/web/map.ts)(Leaflet, OpenStreetMap)와 [데모 장소 목록](src/web/demoPlaces.ts)을 씁니다. `https://cen04088.github.io`는 카카오 디벨로퍼스에 등록돼 있어 카카오맵과 장소 검색을 씁니다.
 
 ### 앱인토스 배포
