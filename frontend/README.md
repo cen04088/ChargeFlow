@@ -2,7 +2,7 @@
 
 React·TypeScript·Vite와 앱인토스 TDS로 만든 전기차 충전 미니앱입니다. 백엔드와 충전소 데이터 준비는 [저장소 README](../README.md#로컬-실행)를 참고하세요.
 
-- **서비스:** `intoss://chargeflow` (토스 앱에서 열림)
+- **서비스:** [전기차 충전 도우미](https://tossminiapp.com/s/rofs4ycg) (토스 앱에서 열림)
 - **배포 API:** [https://chargeflow-api.vercel.app](https://chargeflow-api.vercel.app/api/v1/highways/)
 
 ## 로컬 미리보기
