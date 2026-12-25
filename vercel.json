@@ -9,5 +9,6 @@
   "rewrites": [
     { "source": "/(.*)", "destination": { "type": "service", "service": "web" } }
   ],
-  "regions": ["icn1"]
+  "regions": ["icn1"],
+  "git": { "deploymentEnabled": { "gh-pages": false } }
 }

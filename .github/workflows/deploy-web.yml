@@ -36,6 +36,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # 이 브랜치는 GitHub Pages용이다. Vercel이 API 프로젝트로 배포하려다 실패하지 않게 끈다
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
