@@ -677,6 +677,32 @@ class SyncPublicStationsTests(TestCase):
         self.assertTrue(PublicStation.objects.get(stat_id='OLD00001').is_active)
         self.assertEqual(self.sleep.call_count, 2)  # 41 지역만 3회 시도 -> 대기 2번
 
+    def test_stops_after_consecutive_failed_regions(self, fetch):
+        """API에 접속되지 않으면 남은 지역까지 재시도하며 제한 시간을 채우지 않는다."""
+        self._old()
+        fetch.side_effect = ev_api.EvApiError('timed out')
+        with mock.patch.object(ev_api, 'PUBLIC_ZCODES', ['41', '11', '26', '27']):
+            with self.assertRaises(CommandError) as cm:
+                call_command('sync_public_stations', api_key='k', stdout=StringIO())
+        self.assertEqual([c.args[1] for c in fetch.call_args_list], ['41'] * 3 + ['11'] * 3)
+        self.assertIn('중단', str(cm.exception))
+        self.assertTrue(PublicStation.objects.get(stat_id='OLD00001').is_active)
+
+    def test_separate_failed_regions_do_not_stop_the_scan(self, fetch):
+        self._old()
+
+        def flaky(key, z, **kw):
+            if z in ('41', '26'):
+                raise ev_api.EvApiError('504')
+            return [_item(zcode=z, statId=f'ME0000{z}')]
+        fetch.side_effect = flaky
+        with mock.patch.object(ev_api, 'PUBLIC_ZCODES', ['41', '11', '26', '27']):
+            with self.assertRaises(CommandError) as cm:
+                call_command('sync_public_stations', api_key='k', stdout=StringIO())
+        self.assertNotIn('중단', str(cm.exception))
+        self.assertTrue(PublicStation.objects.filter(stat_id='ME000027').exists())
+        self.assertTrue(PublicStation.objects.get(stat_id='OLD00001').is_active)
+
     def test_region_failing_once_is_retried(self, fetch):
         self._old()
         calls = {'41': 0}

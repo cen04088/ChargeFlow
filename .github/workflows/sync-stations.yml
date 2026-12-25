@@ -1,24 +1,32 @@
 name: sync public stations
 
+# 일부 러너에서는 공공데이터 API에 접속 자체가 안 된다(poll-chargers.yml 참고).
+# 접속이 안 되면 새 러너(다른 IP)로 넘긴다. 마지막 시도는 접속 여부와 관계없이 실행해 오류를 남긴다.
 on:
   schedule:
     - cron: "46 14 * * *"   # 매일 23:46 KST
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-public-stations
+  cancel-in-progress: false
+
 jobs:
-  sync:
-    runs-on: ubuntu-latest
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - run: pip install -r requirements.txt
-      - name: sync_public_stations
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          PUBLIC_DATA_API_KEY: ${{ secrets.DATA_API_KEY }}
-          DB_CONN_MAX_AGE: "0"
-        run: python manage.py sync_public_stations
+  first:
+    uses: ./.github/workflows/sync-once.yml
+    secrets: inherit
+  second:
+    needs: first
+    if: needs.first.outputs.reached == 'false'
+    uses: ./.github/workflows/sync-once.yml
+    secrets: inherit
+  third:
+    needs: second
+    if: needs.second.outputs.reached == 'false'
+    uses: ./.github/workflows/sync-once.yml
+    with:
+      last: true
+    secrets: inherit
