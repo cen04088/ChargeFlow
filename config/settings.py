@@ -116,6 +116,7 @@ if TOSS_APP_NAME:
         f'https://{TOSS_APP_NAME}.private-apps.tossmini.com',
         f'https://{TOSS_APP_NAME}.web.tossmini.com',
         f'https://{TOSS_APP_NAME}.private-web.tossmini.com',
+        'https://cen04088.github.io',  # 웹 버전(GitHub Pages)
         *[o for o in os.getenv('CORS_EXTRA_ORIGINS', '').split(',') if o],
     ]
     if DEBUG:

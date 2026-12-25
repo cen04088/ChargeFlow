@@ -11,6 +11,7 @@
 | 구분 | 주소 | 설명 |
 |---|---|---|
 | **서비스** | [전기차 충전 도우미 열기](https://tossminiapp.com/s/rofs4ycg) | 토스 앱에서 설치 없이 바로 쓰는 미니앱입니다. |
+| **웹 버전** | [cen04088.github.io/ChargeFlow](https://cen04088.github.io/ChargeFlow/) | 토스 앱 없이 브라우저에서 여는 버전입니다. 충전 완료 알림은 토스 앱에서만 받을 수 있습니다. |
 | **API 서버** | [chargeflow-api.vercel.app](https://chargeflow-api.vercel.app/api/v1/highways/) | Vercel에 배포한 Django API입니다. 링크를 열면 고속도로 노선 목록(JSON)이 나옵니다. |
 
 ## 앱 화면
@@ -52,7 +53,7 @@
 | Frontend | React 18, TypeScript, Vite, TDS(Toss Design System), `@apps-in-toss/web-framework` |
 | 데이터 | 공공데이터포털 한국환경공단 전기자동차 충전소 API, 카카오맵 JavaScript SDK와 장소 검색 |
 | 알림 | 앱인토스 메시지 발송 (mTLS) |
-| 배포 | API는 Vercel, 상태 폴링·전국 동기화는 GitHub Actions, 미니앱은 앱인토스 |
+| 배포 | API는 Vercel, 상태 폴링·전국 동기화는 GitHub Actions, 미니앱은 앱인토스, 웹 버전은 GitHub Pages |
 
 ---
 

@@ -3,6 +3,7 @@
 React·TypeScript·Vite와 앱인토스 TDS로 만든 전기차 충전 미니앱입니다. 백엔드와 충전소 데이터 준비는 [저장소 README](../README.md#로컬-실행)를 참고하세요.
 
 - **서비스:** [전기차 충전 도우미](https://tossminiapp.com/s/rofs4ycg) (토스 앱에서 열림)
+- **웹 버전:** [cen04088.github.io/ChargeFlow](https://cen04088.github.io/ChargeFlow/) (브라우저에서 열림)
 - **배포 API:** [https://chargeflow-api.vercel.app](https://chargeflow-api.vercel.app/api/v1/highways/)
 
 ## 로컬 미리보기
@@ -46,6 +47,12 @@ npm run build
 ### 실기기 디버그 빌드
 
 실기기 디버거가 필요한 경우에만 `AIT_DEBUG_BUILD=1`을 켜고 `AIT_RELAY_KEYS`에 사용하는 릴레이의 공개키 JSON 배열을 제공합니다. [Vite 설정](vite.config.ts)이 이 값을 디버그 빌드에 전달합니다.
+
+### 웹 버전
+
+`npm run build:web`은 토스 앱 밖에서 여는 웹 버전을 `dist-web/`에 만듭니다. TDS와 앱인토스 SDK는 앱인토스 안에서만 쓸 수 있어 [웹 빌드 설정](vite.web.config.ts)이 이를 [src/web](src/web)의 부품으로 바꿔 끼웁니다. 화면 코드는 두 버전이 함께 씁니다. 화면에서 새 TDS 부품이나 속성을 쓰면 `src/web/ui.tsx`에도 추가하세요.
+
+`main`에 프런트엔드 변경을 푸시하면 GitHub Actions가 빌드해 `gh-pages` 브랜치에 올립니다. 지도와 장소 검색을 쓰려면 카카오 디벨로퍼스에 `https://cen04088.github.io`를 등록해야 합니다.
 
 ### 앱인토스 배포
 

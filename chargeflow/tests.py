@@ -318,6 +318,15 @@ class ApiTests(Fixture):
         res = self.client.get('/api/v1/me/routes/', HTTP_X_ANON_KEY='hash123')
         self.assertEqual(res.json()['recent'][0]['ra_node_id'], self.ra_down.id)
 
+    def test_web_key_is_not_a_toss_recipient(self):
+        url = f'/api/v1/nodes/{self.ra_down.id}/notify-me/'
+        res = self.client.post(url, HTTP_X_ANON_KEY='web-abc')
+        self.assertFalse(res.json()['deliverable'])
+        self.assertNotIn('cf_uid', res.cookies)
+        self.client.post('/api/v1/me/routes/', {'ra_node_id': self.ra_down.id},
+                         format='json', HTTP_X_ANON_KEY='web-abc')
+        self.assertTrue(UserRoute.objects.filter(user_key='web:web-abc').exists())
+
     def test_cookie_fallback_for_browser(self):
         res = self.client.post('/api/v1/me/routes/', {'ra_node_id': self.ra_down.id}, format='json')
         self.assertIn('cf_uid', res.cookies)

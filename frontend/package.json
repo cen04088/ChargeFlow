@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite dev",
     "build": "vite build && ait build",
+    "build:web": "tsc -p tsconfig.web.json && vite build -c vite.web.config.ts",
     "lint": "eslint .",
     "test": "vitest run",
     "format": "prettier --write .",

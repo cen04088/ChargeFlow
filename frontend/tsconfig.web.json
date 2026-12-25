@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.app.json",
+  "compilerOptions": {
+    "paths": {
+      "@toss/tds-mobile": ["./src/web/ui.tsx"],
+      "@toss/tds-mobile-ait": ["./src/web/ui.tsx"],
+      "@toss/tds-colors": ["./src/web/colors.ts"],
+      "@apps-in-toss/web-framework": ["./src/web/sdk.ts"],
+      "@apps-in-toss/web-framework/config": ["./src/web/sdk.ts"]
+    }
+  }
+}

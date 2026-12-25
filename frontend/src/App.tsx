@@ -23,7 +23,7 @@ function Root() {
 
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL}>
       <Routes>
         <Route path="/" element={<Root />} />
         <Route path="/favorites" element={<FavoritesPage />} />
