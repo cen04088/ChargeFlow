@@ -1,0 +1,7 @@
+/* 공개 지도(map.ts). Leaflet의 z-index가 지도 밖의 시트·버튼 위로 올라오지 않게 가둔다 */
+.nearby-map.leaflet-container { isolation: isolate; font: inherit; background: #eef1f4; }
+.w-map-point { overflow: visible; }
+.w-map-arrow { position: absolute; width: 26px; height: 24px; clip-path: polygon(50% 0, 100% 100%, 50% 75%, 0 100%); }
+/* 저작자 표시: 아래는 시트가, 위는 버튼 줄이 가려 그 사이에 둔다 */
+.nearby-map .leaflet-control-attribution { margin-top: 68px; padding: 2px 8px; border-radius: 0 8px 8px 0; background: rgb(255 255 255 / 85%); color: var(--muted); font-size: 12px; }
+.nearby-map .leaflet-control-attribution a { color: inherit; }

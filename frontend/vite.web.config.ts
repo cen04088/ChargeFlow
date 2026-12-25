@@ -16,6 +16,8 @@ export default defineConfig({
       { find: /^@toss\/tds-mobile(-ait)?$/, replacement: src('ui.tsx') },
       { find: /^@toss\/tds-colors$/, replacement: src('colors.ts') },
       { find: /^@apps-in-toss\/web-framework(\/config)?$/, replacement: src('sdk.ts') },
+      // 카카오맵을 못 쓰면 공개 지도로 바꾸는 로더(src/web/kakao.ts는 원래 파일을 확장자까지 적어 부른다)
+      { find: /^(\.|\.\.\/lib)\/kakao$/, replacement: src('kakao.ts') },
     ],
   },
   plugins: [
