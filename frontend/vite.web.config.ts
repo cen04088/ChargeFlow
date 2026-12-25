@@ -10,7 +10,11 @@ const src = (path: string) => fileURLToPath(new URL(`./src/web/${path}`, import.
 export default defineConfig({
   base: '/ChargeFlow/',
   build: { outDir: 'dist-web' },
-  define: { __DEBUG_BUILD__: 'false', __AIT_RELAY_KEYS__: '[]' },
+  define: {
+    __DEBUG_BUILD__: 'false',
+    __AIT_RELAY_KEYS__: '[]',
+    'import.meta.env.VITE_START_REGION': JSON.stringify('서울'),
+  },
   resolve: {
     alias: [
       { find: /^@toss\/tds-mobile(-ait)?$/, replacement: src('ui.tsx') },

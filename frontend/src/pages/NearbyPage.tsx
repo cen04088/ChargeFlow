@@ -313,7 +313,13 @@ export default function NearbyPage() {
       return;
     }
     const last = loadLastLocation();
+    // 웹 데모는 지난번 위치가 없으면 정해 둔 지역의 지도로 시작한다
+    const start = REGIONS.find((r) => r.name === import.meta.env.VITE_START_REGION);
     if (last) searchFrom(last, "last", true);
+    else if (start) {
+      setRegionName(start.name);
+      searchFrom({ lat: start.lat, lng: start.lng }, "region", true);
+    }
     void locate(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
