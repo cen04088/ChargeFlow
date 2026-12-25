@@ -2,6 +2,9 @@
 
 React·TypeScript·Vite와 앱인토스 TDS로 만든 전기차 충전 미니앱입니다. 백엔드와 충전소 데이터 준비는 [저장소 README](../README.md#로컬-실행)를 참고하세요.
 
+- **서비스:** `intoss://chargeflow` (토스 앱에서 열림)
+- **배포 API:** [https://chargeflow-api.vercel.app](https://chargeflow-api.vercel.app/api/v1/highways/)
+
 ## 로컬 미리보기
 
 이 디렉터리에서 `npm ci`를 실행한 뒤 `.env.development.local`에 아래 값을 설정합니다.
@@ -22,18 +25,12 @@ npm run dev
 
 | 경로 | 구현 |
 |---|---|
-| `/` | [NearbyPage](src/pages/NearbyPage.tsx)가 화면 탭, 주소·장소 검색, 지도와 목록 시트, 충전 규격·최소 출력 설정을 연결합니다. |
+| `/` | [NearbyPage](src/pages/NearbyPage.tsx)가 화면 탭, 주소·장소 검색, 지도와 목록 시트, 충전 규격·최소 출력 설정, 급속·완속 선택과 비개방 보기를 연결합니다. |
+| `/favorites` | [FavoritesPage](src/pages/FavoritesPage.tsx)에서 내 충전소의 빈 대수를 보고, 아파트 충전기를 검색해 담고, 충전 완료 알림을 켜고 끕니다. |
 | `/highways`, `/highway/:code` | [HighwayPage](src/pages/HighwayPage.tsx)에서 노선과 방향을 고르고 노선 띠와 지도 보기를 전환합니다. 방향은 `dir` 쿼리에 저장합니다. |
-| `/rest-area/:id` | [RestAreaPage](src/pages/RestAreaPage.tsx)가 휴게소 상태, IC 밖 우회 추천과 펼침 목록을 표시합니다. 기존 공유 링크 `/?ra=<id>`는 이 화면으로 이어집니다. |
-| `/trip` | [TripPage](src/pages/TripPage.tsx)에서 노선·방향·출발·도착을 고르고 구간 결과를 확인합니다. |
+| `/rest-area/:id` | [RestAreaPage](src/pages/RestAreaPage.tsx)가 휴게소 상태, IC 밖 우회 추천과 펼침 목록을 표시합니다. |
 
 브랜드 색 `#2463D7`은 [앱인토스 설정](apps-in-toss.config.ts)의 `brand.primaryColor`와 [공통 CSS](src/index.css)의 `--brand-primary`에 정의합니다. 화면을 수정할 때는 [디자인 가이드](docs/design-guide.md)의 글자 크기, 44px 터치 영역, 화면 안전 영역 기준을 적용합니다.
-
-### 첫 진입과 제한 시간
-
-- **위치 조회:** 마지막 위치가 없을 때는 검색과 지역 선택 화면을 먼저 표시합니다. 자동 조회는 권한 창을 띄우지 않으며, 사용자가 내 위치 버튼을 누르면 권한을 요청할 수 있습니다. 주변 및 고속도로 시작 위치 조회의 제한 시간은 12초입니다.
-- **토스 익명 키:** 최대 1.5초 기다리고, 시간 안에 키를 받지 못하면 키 없이 API 요청을 보냅니다.
-- **카카오맵 SDK:** 최대 10초 기다린 뒤 지도 없는 흐름으로 전환합니다. 화면 높이가 560px 미만일 때도 목록형 배치를 사용합니다.
 
 ## 검사와 빌드
 
@@ -52,14 +49,8 @@ npm run build
 
 ### 앱인토스 배포
 
-배포 API 키는 [앱인토스 콘솔](https://apps-in-toss.toss.im/)의 워크스페이스 설정에서 발급받습니다. 검수에 사용할 일반 번들을 빌드한 뒤 배포 명령을 실행합니다.
+배포 API 키는 [앱인토스 콘솔](https://apps-in-toss.toss.im/)의 워크스페이스 설정에서 발급받습니다. `VITE_API_BASE_URL`을 설정하지 않으면 배포 API(`https://chargeflow-api.vercel.app`)를 사용합니다. 검수에 사용할 일반 번들을 빌드한 뒤 배포 명령을 실행합니다.
 
 ```sh
 npm run deploy
 ```
-
-## 유용한 링크
-
-- [앱인토스 개발자센터](https://developers-apps-in-toss.toss.im/)
-- [앱인토스 개발자 커뮤니티](https://techchat-apps-in-toss.toss.im/)
-- [앱인토스 개발 문서 목록](https://developers-apps-in-toss.toss.im/development/llms.html)
